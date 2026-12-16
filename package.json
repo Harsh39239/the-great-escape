@@ -1,0 +1,13 @@
+{
+  "name": "the-escape",
+  "version": "1.0.0",
+  "description": "THE ESCAPE - an AI-powered prison escape adventure game",
+  "type": "module",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest"
+  }
+}

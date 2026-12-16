@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>THE ESCAPE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Mono:wght@400;600&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="game"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="stats">
+      <div class="stage-label"><span id="stageName">STAGE 1 · SURVIVE</span><span id="roomName">Cell 14</span></div>
+      <div class="stat" data-stat="health"><span class="ico">♥</span><span class="lbl">HEALTH</span><div class="bar"><i></i></div><b>100</b></div>
+      <div class="stat" data-stat="trust"><span class="ico">◆</span><span class="lbl">TRUST</span><div class="bar"><i></i></div><b>0</b></div>
+      <div class="stat" data-stat="suspicion"><span class="ico">◉</span><span class="lbl">SUSPICION</span><div class="bar"><i></i></div><b>0</b></div>
+      <div id="nightTimer" class="hidden">POWER RESTORES IN <b>2:30</b></div>
+    </div>
+    <div id="objective">
+      <div class="obj-head">OBJECTIVE</div>
+      <div class="obj-title" id="objTitle"></div>
+      <div class="obj-text" id="objText"></div>
+    </div>
+    <div id="topButtons">
+      <button id="btnJournal" title="Journal (J)">J</button>
+      <button id="btnMute" title="Mute (M)">♪</button>
+      <button id="btnMenu" title="Menu (Esc)">❚❚</button>
+    </div>
+    <div id="inventory"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toasts"></div>
+    <div id="hint" class="hidden"></div>
+  </div>
+
+  <!-- Journal -->
+  <div id="journal" class="screen hidden">
+    <div class="panel journal-panel">
+      <div class="j-head"><h2>JOURNAL</h2><button class="dlg-close" id="jClose" title="Close (J / Esc)">✕</button></div>
+      <div class="j-section-title">ESCAPE ROUTES</div>
+      <div class="j-routes" id="jRoutes"></div>
+      <div class="j-section-title">PEOPLE · WHAT THEY REMEMBER ABOUT YOU</div>
+      <div class="j-people" id="jPeople"></div>
+      <div class="j-section-title">CLUES</div>
+      <div class="j-clues" id="jClues"></div>
+    </div>
+  </div>
+
+  <!-- Narration / events -->
+  <div id="narration" class="hidden">
+    <div class="nar-title" id="narTitle"></div>
+    <div class="nar-text" id="narText"></div>
+    <div class="nar-choices" id="narChoices"></div>
+    <div class="nar-hint" id="narHint">[E] continue</div>
+  </div>
+
+  <!-- Dialogue -->
+  <div id="dialogue" class="hidden">
+    <div class="dlg-head">
+      <canvas id="portrait" width="128" height="128"></canvas>
+      <div class="dlg-who">
+        <div class="dlg-name" id="dlgName">RICK</div>
+        <div class="dlg-role" id="dlgRole">The Experienced Prisoner</div>
+        <div class="dlg-meta"><span class="mood" id="dlgMood">wary</span><span class="rap-label" id="dlgRapLabel">TRUST</span><div class="rap"><i id="dlgRap"></i></div></div>
+      </div>
+      <button class="dlg-close" id="dlgClose" title="Leave (Esc)">✕</button>
+    </div>
+    <div class="dlg-log" id="dlgLog"></div>
+    <div class="dlg-chips" id="dlgChips"></div>
+    <form class="dlg-input" id="dlgForm" autocomplete="off">
+      <input id="dlgInput" maxlength="300" placeholder="Say anything…  (Enter to send, Esc to leave)">
+      <button type="submit" id="dlgSend">SAY</button>
+    </form>
+  </div>
+
+  <!-- Title -->
+  <div id="title" class="screen">
+    <div class="title-inner">
+      <h1>THE ESCAPE</h1>
+      <p class="subtitle">One prison. One chance. Your decisions decide everything.</p>
+      <div class="title-buttons">
+        <button class="btn primary hidden" id="btnContinue">CONTINUE</button>
+        <button class="btn primary" id="btnStart">START GAME</button>
+        <button class="btn ghost" id="btnHow">HOW TO PLAY</button>
+      </div>
+    </div>
+    <div id="aiStatus" class="ai-status"></div>
+  </div>
+
+  <!-- Cold open -->
+  <div id="coldopen" class="screen hidden">
+    <div id="coLine" class="co-line"></div>
+    <div class="co-skip">click to skip</div>
+  </div>
+
+  <!-- How to play -->
+  <div id="how" class="screen hidden">
+    <div class="panel">
+      <h2>HOW TO PLAY</h2>
+      <div class="how-grid">
+        <div><kbd>A D</kbd> / <kbd>← →</kbd><span>Walk</span></div>
+        <div><kbd>W S</kbd> / <kbd>↑ ↓</kbd><span>Stairs, ladders &amp; doors</span></div>
+        <div><kbd>E</kbd> / <kbd>Space</kbd><span>Interact · talk · search · hide</span></div>
+        <div><kbd>Type</kbd><span>Talk to characters in your own words</span></div>
+        <div><kbd>Esc</kbd><span>Leave conversation · menu</span></div>
+        <div><kbd>Shift</kbd><span>Sneak (hold) · harder to spot</span></div>
+        <div><kbd>J</kbd><span>Journal · routes, clues, memories</span></div>
+      </div>
+      <ul class="how-list">
+        <li><b>Goal:</b> get out of Greyhollow. There's more than one way, and one way you won't expect.</li>
+        <li><b>Characters are AI.</b> Rick, Mike and Officer James respond to what you actually say, and they remember it.</li>
+        <li><b>♥ Health</b> drops in fights and risky moves. <b>◆ Trust</b> is how much the prisoners trust you. <b>◉ Suspicion</b> is how closely the guards watch you. At 100, you're done.</li>
+        <li>Search everything. Follow the <b>Objective</b> in the top right.</li>
+        <li>At night, guards spot you in their flashlight beams, cameras sweep the floors, and guards <b>hear you running</b>. Hold <kbd>Shift</kbd> to sneak, and <b>hide</b> in alcoves, carts and shadows to let them pass.</li>
+        <li>Be careful who you tell your plans to. Your progress saves automatically.</li>
+      </ul>
+      <button class="btn primary" id="btnHowBack">GOT IT</button>
+    </div>
+  </div>
+
+  <!-- Pause menu -->
+  <div id="menu" class="screen hidden">
+    <div class="panel small">
+      <h2>PAUSED</h2>
+      <button class="btn primary" id="btnResume">RESUME</button>
+      <button class="btn" id="btnMenuHow">HOW TO PLAY</button>
+      <button class="btn" id="btnRestart">RESTART</button>
+    </div>
+  </div>
+
+  <!-- Ending -->
+  <div id="ending" class="screen hidden">
+    <div class="panel ending-panel">
+      <div class="end-kicker" id="endKicker">ENDING</div>
+      <h2 id="endTitle">ESCAPED</h2>
+      <p class="end-text" id="endText"></p>
+      <p class="end-epilogue" id="endEpilogue"></p>
+      <div class="end-stats" id="endStats"></div>
+      <button class="btn primary" id="btnAgain">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <!-- Touch controls -->
+  <div id="touch" class="hidden">
+    <div id="pad"><div id="knob"></div></div>
+    <button id="touchE">E</button>
+    <button id="touchSneak">SNEAK</button>
+  </div>
+
+  <div id="fade"></div>
+</div>
+<script src="engine.js"></script>
+<script src="rooms.js"></script>
+<script src="offline.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

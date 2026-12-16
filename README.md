@@ -1,0 +1,79 @@
+# THE ESCAPE
+
+*One prison. One chance. Your decisions decide everything.*
+
+A 2.5D prison-escape adventure that runs in the browser. Rick, Mike and Officer James are played by Claude in real time. They react to whatever you type, remember what you've told them, and change the game: trust, suspicion, health, items and story leads.
+
+## Run it
+
+You need Node.js 18 or newer and an Anthropic API key.
+
+```powershell
+npm install
+```
+
+```powershell
+$env:ANTHROPIC_API_KEY = "sk-ant-..."; npm start
+```
+
+Then open http://localhost:3000.
+
+Optional environment variables:
+- `ESCAPE_MODEL`: defaults to `claude-opus-5-5`
+- `ESCAPE_EFFORT`: defaults to `low`, which keeps replies quick
+- `PORT`: defaults to `3000`
+
+The title screen shows whether the AI is connected. Without credentials you can still explore, but nobody will talk to you, and no replies are faked.
+
+## How to play
+
+- **WASD / arrows** to move, **E / Space** to interact, **Esc** to leave a conversation or open the menu, **M** to mute.
+- The prison is a side-view cutaway. Walk with **A/D** (or arrows), and use **W/S** for stairs, ladders and doors.
+- Press **E** to search, talk, or hide in alcoves, carts and shadows. Hold **Shift** to sneak. At night, guards spot you in their flashlight beams, cameras and the searchlight sweep the floors, and guards hear you running.
+- Press **J** for your journal: escape routes, clues, and what each character remembers about you.
+- On touch screens, use the joystick, the **E** button and the **SNEAK** toggle.
+- Progress saves automatically, and **Continue** on the title screen picks up where you left off.
+- Follow the **Objective** panel in the top right.
+
+**Stages:** 1 · Survive (explore and meet the yard) → 2 · Plan (build trust, find leads and items) → 3 · Escape (a power-cut night with a 2½-minute window).
+
+**Endings:**
+- **Escaped**: through the storm drain or out of the laundry.
+- **Caught**: suspicion or health runs out, you're seen by a flashlight, betrayed, or out of time.
+- **The Truth**: the unexpected twist.
+
+## How the AI works
+
+- `server/characters.js` holds each character's personality, secrets, and the information and items they can hand over.
+- On every message the client sends the conversation so far, the character's memories, recent prison events and the current game state. Claude replies with structured JSON: the reply, a mood, changes to rapport, suspicion and health, new memories, and any reveal, item given or item taken.
+- The game checks every reveal and item against its own rules (for example, Rick only reveals the drain once his trust is at least 40), so stats and story progress can't be skipped by sweet-talking the model.
+- API failures show up in the conversation with a retry button, and the game keeps running.
+- At the end, Claude writes a short epilogue based on how your run went.
+
+## Playing without an API key
+
+The game works without any key. If the AI isn't available, Rick, Mike and Officer James switch to built-in offline dialogue. They still understand what you type (greetings, questions, jokes, bribes, threats), remember things about you, and drive the story: trust, suspicion, clues and items all work. The title screen shows "Offline mode" when this is active.
+
+For full AI conversations, either set `ANTHROPIC_API_KEY`, or run `ant auth login` to sign in with your browser (no key needed), then restart the server.
+
+The earlier top-down version is kept in `versions/topdown/`.
+
+## The Great Escape (stealth platformer)
+
+A separate, standalone game lives in `public/great-escape/`. With the server running, open http://localhost:3000/great-escape/ (no API key needed).
+
+- Five levels: The Cell, The Guard Patrol, Security Block, Maximum Security and The Final Escape.
+- Desktop controls: ← → or A D to walk, Space or E to interact, climb and hide, Esc to pause, R to restart.
+- Phone controls: on-screen ◀ ▶ buttons and an action button that changes with context.
+- Progress, stars and settings are saved in the browser.
+
+### The AI Warden (Claude)
+
+The guards are run by an AI Warden that adapts to how you play.
+
+- **It watches.** The game records your habits: which hiding spots you use, how long you wait, whether you tail guards, and what catches you. "Meet the AI Warden" on the menu shows this file and has a button to wipe it.
+- **It plans.** Before each level, `POST /api/warden` sends that summary to Claude (`claude-opus-5-5`, structured JSON output). Claude returns a player profile, a briefing, tactics and radio lines. Tactics cover guard speed, reflexes, flashlight range, camera speed, glancing back, and which kind of hiding spot to search. The server clamps every number (`server/warden.js`) so the level stays beatable.
+- **It talks.** Guards say Claude's radio lines when they get suspicious, give chase, lose you, hear an alarm or search a hiding spot.
+- **It judges.** After each escape, Claude grades the run (S–D) and gives a tip.
+
+Without credentials, a rule-based built-in Warden (`public/great-escape/ai.js`) does the same jobs. The game says which one is in use ("LIVE" or "BUILT-IN"). To use Claude, run `ant auth login` or set `ANTHROPIC_API_KEY`, then restart the server.
