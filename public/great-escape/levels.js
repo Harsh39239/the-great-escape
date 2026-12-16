@@ -234,3 +234,56 @@ const LEVELS = [
     ],
   },
 ];
+
+// ───────────────────────────── GOALS ─────────────────────────────
+// Step-by-step objectives shown in the goal bar, with an arrow pointing at (x, p).
+// A goal is finished when its "done" condition is true ("a|b" means either; on:FLOOR; past:FLOOR:X = on FLOOR at or beyond X).
+// The current goal is the first one that isn't finished.
+const GOALS = [
+  [ // 1 · The Cell
+    { text: 'Grab the key on the floor', x: 380, p: 'g', done: 'key:yellow' },
+    { text: 'Walk to the bars and unlock your cell', x: 480, p: 'g', done: 'open:cell' },
+    { text: 'Sneak past the sleeping guard to the exit', x: 1440, p: 'g' },
+  ],
+  [ // 2 · The Guard Patrol
+    { text: 'Sneak past the guard and climb the ladder', x: 1250, p: 'g', done: 'on:u|key:red' },
+    { text: 'Grab the red key (hide from the guard up here)', x: 1800, p: 'u', done: 'key:red' },
+    { text: 'Climb down the ladder at the far end', x: 2250, p: 'u', done: 'past:g:2150|open:red' },
+    { text: 'Unlock the red door', x: 2380, p: 'g', done: 'open:red' },
+    { text: 'Walk into the exit', x: 2480, p: 'g' },
+  ],
+  [ // 3 · Security Block
+    { text: 'Climb the ladder', x: 900, p: 'g', done: 'on:u|lever:L1' },
+    { text: 'Pull the lever to open the gate', x: 230, p: 'u', done: 'lever:L1' },
+    { text: 'Climb back down', x: 900, p: 'u', done: 'on:g|past:u:1000|key:blue' },
+    { text: 'Go through the gate and climb the next ladder', x: 1650, p: 'g', done: 'past:u:1000|key:blue' },
+    { text: 'Grab the blue key', x: 1130, p: 'u', done: 'key:blue' },
+    { text: 'Climb back down', x: 1650, p: 'u', done: 'past:g:1000|open:blue' },
+    { text: 'Unlock the blue door', x: 2000, p: 'g', done: 'open:blue' },
+    { text: 'Pull the lever to switch off the cameras', x: 2140, p: 'g', done: 'lever:L2' },
+    { text: 'Sneak past the guard to the exit', x: 2690, p: 'g' },
+  ],
+  [ // 4 · Maximum Security
+    { text: 'Climb up to find the door code', x: 200, p: 'f0', done: 'on:f1|code:3071' },
+    { text: 'Read the note with the door code', x: 780, p: 'f1', done: 'code:3071' },
+    { text: 'Climb back down', x: 200, p: 'f1', done: 'on:f0|open:pad' },
+    { text: 'Type the code into the keypad', x: 1080, p: 'f0', done: 'open:pad' },
+    { text: 'Climb the ladder', x: 1250, p: 'f0', done: 'on:f1|on:f2|fuse:F1' },
+    { text: 'Climb to the top floor', x: 2200, p: 'f1', done: 'on:f2|fuse:F1' },
+    { text: 'Fix the fuse box to restore power', x: 1150, p: 'f2', done: 'fuse:F1' },
+    { text: 'Climb down', x: 2200, p: 'f2', done: 'on:f1|on:f0' },
+    { text: 'Climb down again', x: 1250, p: 'f1', done: 'on:f0' },
+    { text: 'Go through the power door to the exit', x: 2880, p: 'f0' },
+  ],
+  [ // 5 · The Final Escape
+    { text: 'Search the desk for a keycard', x: 1010, p: 'f2', done: 'card' },
+    { text: 'Swipe the keycard at the door', x: 1200, p: 'f2', done: 'open:card' },
+    { text: 'Climb down the ladder', x: 2400, p: 'f2', done: 'on:f1|on:f0|code:8246' },
+    { text: 'Read the note with the gate code', x: 3250, p: 'f1', done: 'code:8246' },
+    { text: 'Climb down the ladder', x: 1900, p: 'f1', done: 'on:f0' },
+    { text: 'Fix the fuse box to power the door', x: 2090, p: 'f0', done: 'fuse:F1' },
+    { text: 'Type the gate code into the keypad', x: 3200, p: 'f0', done: 'open:gate' },
+    { text: 'Run to FREEDOM!', x: 3290, p: 'f0' },
+  ],
+];
+LEVELS.forEach((L, i) => { L.goals = GOALS[i] || []; });

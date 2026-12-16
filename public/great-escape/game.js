@@ -140,7 +140,10 @@ function clearBetween(p, xa, xb) {
 }
 function cond(c) {
   if (!c) return true;
-  const w = S.world, [k, v] = c.split(':');
+  if (c.includes('|')) return c.split('|').some(cond);
+  const w = S.world, [k, v, n] = c.split(':');
+  if (k === 'on') return !S.P.climb && S.P.p === v;
+  if (k === 'past') return !S.P.climb && S.P.p === v && S.P.x >= +n;
   if (k === 'key') return w.keys.includes(v);
   if (k === 'open') return w.opened.includes(v);
   if (k === 'code') return w.codes.includes(v);
@@ -148,6 +151,13 @@ function cond(c) {
   if (k === 'fuse') return w.fuses.includes(v);
   if (k === 'card') return w.card;
   return false;
+}
+
+// the first goal that isn't finished yet (the last goal has no "done": it's the exit)
+function goalIndex() {
+  const gs = (S && S.L.goals) || [];
+  for (let k = 0; k < gs.length; k++) if (!gs[k].done || !cond(gs[k].done)) return k;
+  return -1;
 }
 
 // ───────── player ─────────
@@ -1294,6 +1304,28 @@ function drawGuardBody(c, g, y, x, t) {
     c.fillStyle = g.meter > 0.6 ? '#ff8a2a' : '#ffd23f'; rr(c, x - 18, y - 110, 36 * Math.min(1, g.meter), 5, 2); c.fill();
   }
 }
+// A bouncing arrow over the current goal, or an arrow at the screen edge when it's off-screen.
+function drawGoalArrow(c) {
+  if (!S || S.demo || mode !== 'play') return;
+  const gi = goalIndex(); if (gi < 0) return;
+  const g = S.L.goals[gi], P = S.P, vw = SW / view.s, vh = SH / view.s;
+  const gy = plat(g.p).y - 118, bob = Math.sin(gameTime * 5) * 6;
+  const on = g.x > view.x + 24 && g.x < view.x + vw - 24 && gy > view.y + 70 && gy < view.y + vh - 20;
+  const arrow = (x, y, ang, sz) => {
+    c.save(); c.translate(x, y); c.rotate(ang);
+    c.beginPath(); c.moveTo(sz, 0); c.lineTo(-sz * 0.6, -sz * 0.75); c.lineTo(-sz * 0.25, 0); c.lineTo(-sz * 0.6, sz * 0.75); c.closePath();
+    c.lineWidth = 4; c.strokeStyle = 'rgba(20,14,4,.85)'; c.stroke(); c.fillStyle = '#ffd23f'; c.fill();
+    c.restore();
+  };
+  if (on) {
+    if (Math.abs(g.x - P.x) < 40 && g.p === P.p) return;   // you're there: the action prompt takes over
+    arrow(g.x, gy + bob, Math.PI / 2, 16);
+  } else {
+    const ex = clamp(g.x, view.x + 30, view.x + vw - 30), ey = clamp(gy, view.y + 120, view.y + vh - 50);
+    const ang = Math.atan2(gy - ey, g.x - ex) || (g.x > P.x ? 0 : Math.PI);
+    arrow(ex + Math.cos(ang) * bob, ey + Math.sin(ang) * bob, ang, 18);
+  }
+}
 // radio chatter speech bubble (lines may be written live by the AI Warden)
 function drawRadio(c, g) {
   if (!g.radio) return;
@@ -1404,6 +1436,7 @@ function render() {
     ctx.beginPath(); ctx.ellipse((t[1][0] + t[2][0]) / 2, cm.fy - 1, Math.abs(t[2][0] - t[1][0]) / 2, 5, 0, 0, Math.PI * 2); ctx.fill();
   }
   for (const g of S.guards) drawRadio(ctx, g);
+  drawGoalArrow(ctx);
   // target marker
   if (!S.demo && mode === 'play' && S.target && !P.hidden) {
     const tg = S.target, ty = P.y - 120 + Math.sin(gameTime * 6) * 3;
@@ -1447,6 +1480,17 @@ function updateHUD() {
     if (txt && !isTouch) { hint.innerHTML = `<kbd>SPACE</kbd> ${txt}`; hint.classList.remove('hidden'); } else hint.classList.add('hidden');
     $('mActLabel').textContent = txt ? txt.split(' ')[0] : 'USE';
     $('mAct').classList.toggle('idle', !txt);
+  }
+  // current goal
+  const gi = goalIndex(), gs = S.L.goals || [];
+  const gkey = gi >= 0 ? gi + '|' + gs[gi].text : '';
+  if (hudCache.goal !== gkey) {
+    const advanced = hudCache.goal !== undefined && gi > (hudCache.goalI ?? -1);
+    hudCache.goal = gkey; hudCache.goalI = gi;
+    const el = $('goal');
+    el.innerHTML = gi >= 0 ? `<b>GOAL ${gi + 1}/${gs.length}</b><span>${esc(gs[gi].text)}</span>` : '';
+    el.classList.toggle('hidden', gi < 0);
+    if (advanced) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); Audio.checkpoint(); }
   }
   // Warden's current orders
   const wtxt = S.plan ? (S.tac.inspect_hide_kind !== 'none' ? `🧠 Guards are searching ${hideName(S.tac.inspect_hide_kind)}` : `🧠 ${S.plan.player_profile}`) : '';

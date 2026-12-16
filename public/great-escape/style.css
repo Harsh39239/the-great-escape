@@ -163,9 +163,9 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; margin: 0 2px; b
 }
 @media (max-height: 500px) { #mobile .pad button { width: 64px; height: 64px; } #mobile .act { width: 78px; height: 78px; } }
 
-#tip { position: fixed; left: 50%; top: 136px; transform: translateX(-50%); z-index: 11; background: rgba(22,28,37,.92); color: var(--ink); border: 2px solid rgba(255,210,63,.55);
+#tip { position: fixed; left: 50%; top: 176px; transform: translateX(-50%); z-index: 11; background: rgba(22,28,37,.92); color: var(--ink); border: 2px solid rgba(255,210,63,.55);
   padding: 9px 16px; border-radius: 14px; font-weight: 800; font-size: 14px; max-width: min(520px, 88vw); text-align: center; box-shadow: 0 4px 0 #07090c; pointer-events: none; animation: pop .3s; }
-@media (max-width: 640px), (max-height: 500px) { #tip { top: 128px; font-size: 12.5px; } }
+@media (max-width: 640px), (max-height: 500px) { #tip { top: 166px; font-size: 12.5px; } }
 
 /* ---------- AI Warden ---------- */
 .ai-badge { display: inline-flex; align-items: center; gap: 8px; margin: -12px 0 20px; padding: 6px 12px; border: 0; border-radius: 999px; background: rgba(22,28,37,.85);
@@ -206,3 +206,12 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; margin: 0 2px; b
 
 /* soft camera vignette over the game view */
 #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 5; background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 55%, rgba(0,0,0,.42) 100%); }
+
+/* current goal */
+.goal { display: flex; align-items: center; gap: 8px; max-width: min(520px, 70vw); background: rgba(22,28,37,.94); border: 2px solid #ffd23f; border-radius: 12px;
+  padding: 6px 12px; box-shadow: 0 3px 0 #07090c; font-weight: 800; font-size: 14px; color: var(--ink); }
+.goal b { flex: none; background: #ffd23f; color: #24180c; border-radius: 7px; padding: 2px 7px; font-size: 11px; letter-spacing: .06em; }
+.goal span { line-height: 1.25; }
+.goal.pop { animation: goalpop .6s ease; }
+@keyframes goalpop { 0% { transform: scale(1); } 30% { transform: scale(1.12); background: #3a3410; } 100% { transform: scale(1); } }
+@media (max-width: 640px) { .goal { font-size: 12px; padding: 5px 9px; max-width: 92vw; } }
