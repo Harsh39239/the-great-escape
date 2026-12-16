@@ -328,3 +328,31 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; margin: 0 2px; b
 .talk-input input { user-select: text; -webkit-user-select: text; }
 .talk-input .btn { width: auto; flex: none; padding-left: 18px; padding-right: 18px; }
 .talk-input input { flex: 1 1 auto; }
+
+/* live Warden + dashboard additions */
+.d-ode { display: flex; flex-direction: column; gap: 8px; }
+.ode { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; position: relative; background: #161c25; border-radius: 12px; padding: 10px 10px 22px; font-size: 13px; }
+.ode > div { padding: 6px 8px; border-radius: 8px; position: relative; }
+.ode span { display: block; font-size: 9.5px; font-weight: 900; letter-spacing: .1em; margin-bottom: 2px; }
+.ode .o { background: rgba(255,210,63,.08); } .ode .o span { color: #ffd23f; }
+.ode .d { background: rgba(255,107,107,.08); } .ode .d span { color: #ff6b6b; }
+.ode .x { background: rgba(74,168,255,.08); } .ode .x span { color: #4aa8ff; }
+.ode .o::after, .ode .d::after { content: '→'; position: absolute; right: -9px; top: 50%; transform: translateY(-50%); color: #6f7b88; font-weight: 900; }
+.ode em { position: absolute; left: 12px; bottom: 4px; font-style: normal; font-size: 10.5px; color: #6f7b88; }
+.ode em i { font-style: normal; font-size: 10px; font-weight: 900; color: #ffd23f; border: 1px solid; border-radius: 6px; padding: 0 4px; }
+.ode em i.on { color: #5ee07a; }
+.d-pred { margin: 0; padding-left: 18px; font-size: 13px; color: #ffe2cf; }
+.d-pred li::marker { content: '🔮 '; }
+@media (max-width: 640px) { .ode { grid-template-columns: 1fr; } .ode .o::after, .ode .d::after { content: '↓'; right: auto; left: 50%; top: auto; bottom: -12px; transform: none; } }
+.pause-info { display: flex; flex-direction: column; gap: 6px; text-align: left; margin-bottom: 12px; background: #11161d; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+.pause-info span { display: block; font-size: 10px; font-weight: 900; letter-spacing: .08em; color: #6f7b88; }
+.caught-card em { display: block; margin-top: 10px; font-style: normal; font-size: 15px; color: #ff9b6b; max-width: 80vw; }
+.talk-input .mic { flex: none; width: 44px; height: auto; font-size: 18px; }
+.talk-input .mic.on { background: #ff4b3e; animation: micpulse 1s infinite; }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 6px rgba(255,75,62,.3); } }
+.tv { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+#vignette { transition: background .3s; }
+#vignette.warn { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 50%, rgba(120,70,0,.4) 100%); }
+#vignette.alert { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 45%, rgba(160,10,10,.55) 100%); animation: alertpulse .8s infinite; }
+#vignette.win { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 40%, rgba(40,200,90,.4) 100%); }
+@keyframes alertpulse { 50% { opacity: .55; } }

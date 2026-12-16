@@ -7,9 +7,9 @@
 // ───────── where things are ─────────
 const EXTRAS = [
   { npcs: [{ id: 'rick', p: 'g', x: 690 }], loot: [{ t: 'smokes', p: 'g', x: 300 }, { t: 'file', n: 1, p: 'g', x: 140 }] },
-  { npcs: [{ id: 'dale', p: 'u', x: 2430 }], loot: [{ t: 'smokes', p: 'g', x: 880 }, { t: 'file', n: 2, p: 'u', x: 2500 }] },
+  { npcs: [{ id: 'dale', p: 'u', x: 2430 }, { id: 'mike', p: 'g', x: 1560 }], loot: [{ t: 'smokes', p: 'g', x: 880 }, { t: 'file', n: 2, p: 'u', x: 2500 }] },
   { npcs: [{ id: 'mags', p: 'g', x: 1760 }], loot: [{ t: 'smokes', p: 'g', x: 700 }, { t: 'file', n: 3, p: 'u', x: 600 }] },
-  { npcs: [{ id: 'doc', p: 'f1', x: 1060 }], loot: [{ t: 'smokes', p: 'f0', x: 600 }, { t: 'file', n: 4, p: 'f2', x: 1080 }] },
+  { npcs: [{ id: 'doc', p: 'f1', x: 1060 }, { id: 'james', p: 'f2', x: 2080 }], loot: [{ t: 'smokes', p: 'f0', x: 600 }, { t: 'file', n: 4, p: 'f2', x: 1080 }] },
   {
     npcs: [{ id: 'rick', p: 'f0', x: 2060, onlyIf: 'promised' }], loot: [{ t: 'file', n: 5, p: 'f2', x: 2470 }],
     routes: [
@@ -17,21 +17,26 @@ const EXTRAS = [
       { id: 'tunnel', name: 'Maintenance Tunnel', p: 'f1', x: 1400, needs: ['item:maint_key'], hint: 'Doc the librarian has the tunnel key.' },
       { id: 'laundry', name: 'Laundry Van', p: 'f1', x: 3310, needs: ['item:uniform'], hint: 'You need a laundry-crew uniform. Ask Mags.' },
       { id: 'bus', name: 'Transport Bus', p: 'f2', x: 1100, needs: ['clue:transport_code', 'card'], hint: 'Needs a guard\'s terminal code and a keycard. Officer Dale might help.' },
+      { id: 'control', name: 'Security Control Room', p: 'f2', x: 2320, needs: ['clue:james_ally'], hint: 'Only staff can open the gate from here. If a guard believed you, he could.' },
     ],
   },
 ];
-const ROUTE_NAMES = { gate: 'Main Gate', drain: 'Storm Drain', tunnel: 'Maintenance Tunnel', laundry: 'Laundry Van', bus: 'Transport Bus' };
+const ROUTE_NAMES = { gate: 'Main Gate', drain: 'Storm Drain', tunnel: 'Maintenance Tunnel', laundry: 'Laundry Van', bus: 'Transport Bus', control: 'Security Control Room' };
 const ITEM_NAMES = { wrench: '🔧 Wrench', uniform: '👕 Laundry uniform', maint_key: '🗝️ Tunnel key' };
 const CHARS = {
-  rick: { name: 'Rick', role: 'Old-timer, cell block C', skin: '#c99a76', shirt: '#e07a26', hair: '#d9d9d9', hat: '#3d4a5c', beard: true },
-  dale: { name: 'Officer Dale', role: 'Night-shift guard', skin: '#e0b48f', shirt: '#2c4a7a', hair: '#5a3b22', cap: true },
-  mags: { name: 'Mags', role: 'Laundry crew', skin: '#8d5a3b', shirt: '#e07a26', hair: '#1d1410', bandana: '#d23d3d' },
-  doc: { name: 'Doc', role: 'Prison librarian', skin: '#e3c0a0', shirt: '#4d6b4a', hair: '#f2f2f2', glasses: true },
+  rick: { name: 'Rick', role: 'Old-timer, cell block C', skin: '#c99a76', shirt: '#e07a26', hair: '#d9d9d9', hat: '#3d4a5c', beard: true, voice: { pitch: 0.6, rate: 0.9 } },
+  dale: { name: 'Officer Dale', role: 'Night-shift guard', skin: '#e0b48f', shirt: '#2c4a7a', hair: '#5a3b22', cap: true, voice: { pitch: 0.95, rate: 1 } },
+  mags: { name: 'Mags', role: 'Laundry crew', skin: '#8d5a3b', shirt: '#e07a26', hair: '#1d1410', bandana: '#d23d3d', voice: { pitch: 1.3, rate: 1.1, female: true } },
+  doc: { name: 'Doc', role: 'Prison librarian', skin: '#e3c0a0', shirt: '#4d6b4a', hair: '#f2f2f2', glasses: true, voice: { pitch: 0.8, rate: 0.85 } },
+  mike: { name: 'Mike', role: 'The fixer', skin: '#d6a77a', shirt: '#e07a26', hair: '#2b1d12', voice: { pitch: 1.25, rate: 1.15 } },
+  james: { name: 'Officer James', role: 'By-the-book guard', skin: '#6b4a33', shirt: '#2c4a7a', hair: '#1a1a1a', cap: true, voice: { pitch: 0.7, rate: 0.95 } },
 };
 const CHIPS = {
   rick: ['How long have you been in here?', 'Here, have some smokes.', 'Do you know a way out?', 'I promise I\'ll take you with me.'],
   dale: ['Rough night?', 'Here, smokes. Look the other way?', 'The Warden sent me. Let me through.', 'Help me and we both win.'],
   mags: ['What\'s the laundry gossip?', 'Can you start a distraction?', 'How do I get on the laundry van?', 'Let\'s stick it to the Warden together.'],
+  mike: ['What can you get me?', 'Here, smokes. Got any tips?', 'My plan is the storm drain. Thoughts?', 'Are you working for the Warden?'],
+  james: ['Evening, officer.', 'I have evidence the Warden holds people past their release dates.', 'Look at these WARDEN FILES.', 'Why did you transfer here?'],
   doc: ['What are you reading?', 'What is this place really?', 'Is there a way out nobody watches?', 'I\'ll be honest with you.'],
 };
 
@@ -68,7 +73,12 @@ const Story = {
     S.routes = ex.routes || [];
     S.ev = { queue: [], next: 22, active: null, t: 0, away: [], camsDown: 0, lockdown: 0, meeting: 0, fileHint: 0, staged: 0, warn: 0 };
     S.assist = 0; S.mods = { speed: 1, react: 1 };
-    S.warnedVictory = false;
+    S.warnedVictory = false; S.hidesUsed = {};
+    Live.start();
+    // the Warden remembers: the route used last time (or leaked by an informant) gets a guard sweep when you approach it
+    const m = mem(), watch = r.flags.leakedRoute || m.leakedRoute || m.lastRoute;
+    S.watch = S.routes.find((rt) => rt.id === watch) || (watch === 'gate' && i === LEVELS.length - 1 ? { id: 'gate', p: S.L.exit.p, x: S.L.exit.x - 260 } : null);
+    if (i === LEVELS.length - 1 && r.clues.includes('james_ally')) setTimeout(() => { if (S && S.i === i && !S.demo) { for (const c of S.cams) if (c.p === 'f0' && !S.world.camsOff.includes(c.id)) S.world.camsOff.push(c.id); S.cp.world = clone(S.world); toast('🛡️ Officer James cut the cameras on the ground floor.', 'good'); } }, 1500);
   },
   onReset() {
     if (!S || !S.ev) return;
@@ -78,6 +88,11 @@ const Story = {
   onPlan(plan) {
     if (!S || S.demo || !S.ev) return;
     S.ev.queue = [...(plan.events || [])];
+    // context from relationships (validated in stage(): an event that doesn't fit the state is swapped for one that does)
+    const npcs = Object.values(this.run.npc);
+    if (npcs.some((n) => n.trust >= 3) && S.i >= 1 && !S.ev.queue.includes('inmate_alliance')) S.ev.queue.push('inmate_alliance');
+    if ((npcs.some((n) => n.betrayed || n.trust <= -2) || this.run.flags.leakedRoute) && S.i >= 2) S.ev.queue.push('prisoner_betrayal');
+    S.ev.queue = S.ev.queue.slice(0, 3);
     if (S.assist && !S.ev.queue.includes('informant_tip')) S.ev.queue.push('informant_tip');
     // remember what the Warden decided, for the dashboard's before/after view
     prog.wardenLog = prog.wardenLog || [];
@@ -130,6 +145,12 @@ const Story = {
 
   // ── events: the Warden picks them, the engine decides when (never during a chase) ──
   tick(dt) {
+    Live.tick(dt);
+    if (S.watch && !S.watch.done && S.P.p === S.watch.p && Math.abs(S.P.x - S.watch.x) < 330) {
+      S.watch.done = true;
+      announce(`🧠 WARDEN: "I remembered your ${ROUTE_NAMES[S.watch.id] || 'route'}, 427. A guard is on his way."`);
+      dispatchResponder(S.watch.p, S.watch.x, true); this.run.events.push({ level: S.i + 1, kind: 'route_watch', txt: 'The Warden guarded a remembered route' });
+    }
     const ev = S.ev; if (!ev) return;
     ev.t += dt;
     if (ev.camsDown > 0) ev.camsDown -= dt;
@@ -177,6 +198,28 @@ const Story = {
       else announce(`🤫 An inmate whispers: "${S.L.goals[goalIndex()] ? S.L.goals[goalIndex()].text : 'Keep moving'}. Watch the turn rings."`);
       if (Math.random() < 0.5) { r.smokes++; toast('🚬 They slipped you some smokes, too.', 'key'); }
       log('An informant shared a tip');
+    } else if (kind === 'inmate_alliance') {
+      const friend = Object.entries(this.run.npc).find(([, n]) => n.trust >= 3);
+      const spot = this.fightSpot();
+      if (!friend || !spot) return this.stage('informant_tip');
+      this.distract(spot, `🤝 UNEXPECTED ALLIANCE: ${CHARS[friend[0]].name} sent some friends to stir up trouble and pull the guards away from you!`); log(`${CHARS[friend[0]].name}'s friends caused a diversion`);
+    } else if (kind === 'suspicious_guard') {
+      const g = S.guards.filter((o) => o.state === 'patrol' && !o.d.responder && o.p === P.p).sort((a, b) => Math.abs(a.x - P.x) - Math.abs(b.x - P.x))[0];
+      if (!g) return this.stage('shift_change');
+      g.lookAt = g.x + g.dir * 40; bubble(g, '…'); say(g, 'suspicious');
+      announce('👀 SUSPICIOUS GUARD: one of the guards has a bad feeling. He\'s about to double back!'); log('A guard got suspicious and doubled back');
+    } else if (kind === 'secret_opportunity') {
+      if (S.L.doors.some((d) => d.lock === 'card') && !S.world.card) { S.world.card = true; announce('🎁 SECRET OPPORTUNITY: a careless guard left his keycard on a desk. It\'s yours now.'); Audio.key(); }
+      else { this.run.smokes += 2; announce('🎁 SECRET OPPORTUNITY: you found a guard\'s hidden stash: +2 smokes.'); }
+      log('A secret opportunity appeared');
+    } else if (kind === 'prisoner_betrayal') {
+      const enemy = Object.entries(this.run.npc).find(([, n]) => n.betrayed || n.trust <= -2);
+      const leak = this.run.flags.leakedRoute;
+      if (!enemy && !leak) return this.stage('informant_tip');
+      const who = enemy ? CHARS[enemy[0]].name : 'Someone';
+      const h = S.L.hides.filter((o) => o.p === P.p && Math.abs(o.x - P.x) > 320 && o !== P.hidden)[0];
+      announce(`🐀 BETRAYAL: ${who} sold you out to the Warden. A guard is checking your hiding spots!`);
+      dispatchResponder(h ? h.p : P.p, h ? h.x : P.x, true); log(`${who} betrayed the prisoner`);
     } else if (kind === 'surprise_inspection') {
       // Fair by design: the guard sweeps the kind of hiding spot you favour, somewhere you are NOT standing.
       const kind = (S.tac && S.tac.inspect_hide_kind !== 'none') ? S.tac.inspect_hide_kind : null;
@@ -217,8 +260,12 @@ const Story = {
   },
 
   // ── adaptive difficulty inside a level ──
-  onCaught() {
-    const r = this.run;
+  onCaught(why, g) {
+    const r = this.run, m = mem();
+    const cause = why === 'inspected' ? 'inspected' : S.alarm > 0 && (!g || g.state !== 'chase') ? 'camera' : 'guard';
+    m.captures = [...(m.captures || []), { level: S.i + 1, cause, hide: S.P.hidden ? S.P.hidden.k : (S.live && S.live.lastKind) || null, floor: S.P.p }].slice(-12);
+    const strat = cause === 'inspected' ? `hiding in ${plural2((S.live && S.live.lastKind) || 'spot')}` : cause === 'camera' ? 'crossing camera beams' : 'moving near guards';
+    m.failed[strat] = (m.failed[strat] || 0) + 1;
     if (S.i === LEVELS.length - 1) {
       if (S.caughts >= 4) { r.victory++; prog.endings = prog.endings || []; if (!prog.endings.includes('victory')) prog.endings.push('victory'); saveProg(); setTimeout(() => showEnding('victory'), 1300); return true; }
       if (S.caughts === 3 && !S.warnedVictory) { S.warnedVictory = true; setTimeout(() => announce('🧠 WARDEN: "I can predict you now, 427. One more mistake and this ends."'), 1700); }
@@ -266,6 +313,88 @@ const Story = {
     return parts.join('');
   },
 };
+function mem() {
+  if (!prog.memory) prog.memory = { runs: 0, routes: {}, lastRoute: null, captures: [], failed: {}, worked: {}, leakedRoute: null, adapts: [] };
+  return prog.memory;
+}
+
+// ───────── LIVE WARDEN: tactical changes during a level, from what guards and cameras actually observed ─────────
+const ADAPT = {
+  inspect_lockers: { kind: 'locker' }, inspect_crates: { kind: 'crate' }, inspect_plants: { kind: 'plant' }, inspect_shadows: { kind: 'shadow' }, inspect_barrels: { kind: 'barrel' },
+  add_lookbacks: { exec: 'Guards now glance back over their shoulders.', radio: 'Someone keeps walking in my guards\' footsteps. Eyes behind you, gentlemen.' },
+  retime_patrols: { exec: 'Patrol pauses are now irregular.', radio: 'Waiting for the patrol to pass, 427? I have changed the timetable.' },
+  widen_flashlights: { exec: 'Flashlights reach further into dark corners.', radio: 'The shadows are not your friends tonight. Brighter batteries for everyone.' },
+  tighten_cameras: { exec: 'Cameras sweep faster.', radio: 'You keep dancing in front of my cameras. They are faster now.' },
+  stand_down: { exec: 'Relaxed a counter the prisoner stopped triggering.', radio: 'Changed tactics, 427? So have I.' },
+};
+const Live = {
+  start() { S.live = { hides: {}, unseen: 0, total: 0, follows0: prog.tele.follows, still: 0, waits: 0, camHits: 0, adapts: [], next: 30, pending: false }; S.inspectBoost = 0.45; },
+  onHide(h) {
+    if (!S.live) return;
+    S.live.total++;
+    const seen = S.guards.some((g) => g.state !== 'sleep' && g.p === h.p && Math.abs(g.x - h.x) < 600) || S.cams.some((c) => !camOff(c) && c.p === h.p && Math.abs(c.x - h.x) < 500);
+    if (seen) S.live.hides[h.k] = (S.live.hides[h.k] || 0) + 1; else S.live.unseen++;   // imperfect information
+    S.live.lastKind = h.k;
+  },
+  tick(dt) {
+    const L = S.live; if (!L) return;
+    if (!S.P.moving && !S.P.hidden && !S.P.climb) { L.still += dt; if (L.still > 4 && !L.counted) { L.waits++; L.counted = true; } } else { L.still = 0; L.counted = false; }
+    if (S.cams.some((c) => c.expose > 0.25) && !L.camHot) { L.camHits++; L.camHot = true; } else if (!S.cams.some((c) => c.expose > 0.05)) L.camHot = false;
+    L.next -= dt;
+    if (L.next > 0 || L.pending || S.i < 1 || L.adapts.length >= 3 || S.alarm > 0 || S.guards.some((g) => g.state === 'chase')) return;
+    L.next = 20;
+    const opts = this.options();
+    if (!opts.length) return;
+    const first = opts[0];
+    const fallback = { adaptation: first, radio: this.radioFor(first), observation: this.obsFor(first) };
+    const payload = { level: S.i + 1, observed: this.observed(), tactics: S.tac, options: opts };
+    L.pending = true;
+    const level = S.i, token = S;
+    AI.adapt(payload, fallback).then((res) => { if (S !== token || S.i !== level) return; L.pending = false; if (res.adaptation !== 'none') this.apply(res); });
+  },
+  observed() {
+    const L = S.live;
+    return { hides_seen_by_guards_or_cameras: L.hides, hides_nobody_saw: L.unseen, times_tailed_a_guard: prog.tele.follows - L.follows0, long_waits: L.waits, camera_close_calls: L.camHits, seconds_in_level: Math.round(S.time) };
+  },
+  options() {
+    const L = S.live, t = S.tac, o = [], kinds = new Set(S.L.hides.map((h) => h.k));
+    if (S.i >= 2) for (const [k, n] of Object.entries(L.hides)) if (n >= 2 && t.inspect_hide_kind !== k && kinds.has(k)) o.push('inspect_' + k + 's');
+    if (prog.tele.follows - L.follows0 >= 2 && !t.lookback) o.push('add_lookbacks');
+    if (L.waits >= 3 && !t.unpredictable) o.push('retime_patrols');
+    if ((L.hides.shadow || 0) >= 2 && t.vision < 1.06) o.push('widen_flashlights');
+    if (L.camHits >= 3 && t.camera_speed < 1.25 && S.cams.length) o.push('tighten_cameras');
+    if (t.inspect_hide_kind !== 'none' && !(L.hides[t.inspect_hide_kind]) && L.total >= 3) o.push('stand_down');
+    // fairness: never push security past the level's ceiling (stand_down is always allowed)
+    const fresh = o.filter((x) => !L.adapts.includes(x));
+    return securityLevel(t) >= 5 ? fresh.filter((x) => x === 'stand_down') : fresh;
+  },
+  obsFor(a) {
+    const L = S.live, k = ADAPT[a] && ADAPT[a].kind;
+    if (k) return `Hid in ${plural2(k)} ${L.hides[k]} times where my guards could see`;
+    return { add_lookbacks: `Tailed guards ${prog.tele.follows - L.follows0} times`, retime_patrols: `Waited for patrols ${L.waits} times`, widen_flashlights: `Hid in shadows ${L.hides.shadow || 0} times`, tighten_cameras: `Nearly caught on camera ${L.camHits} times`, stand_down: `Stopped using ${plural2(S.tac.inspect_hide_kind)}` }[a] || '';
+  },
+  radioFor(a) { const k = ADAPT[a] && ADAPT[a].kind; return k ? `${cap(plural2(k))} again, 427? Guards, check every one of them.` : ADAPT[a].radio; },
+  apply(res) {
+    const a = res.adaptation, t = { ...S.tac }, d = ADAPT[a]; if (!d) return;
+    let exec = d.exec;
+    if (d.kind) { t.inspect_hide_kind = d.kind; S.inspectBoost = 0.65; exec = `Guards now search ${plural2(d.kind)} more often.`; }
+    else if (a === 'add_lookbacks') t.lookback = true;
+    else if (a === 'retime_patrols') t.unpredictable = true;
+    else if (a === 'widen_flashlights') t.vision = Math.min(1.08, t.vision + 0.05);
+    else if (a === 'tighten_cameras') t.camera_speed = Math.min(1.35, t.camera_speed + 0.12);
+    else if (a === 'stand_down') { t.inspect_hide_kind = 'none'; S.inspectBoost = 0.45; }
+    S.tac = t;
+    if (a === 'add_lookbacks') S.guards.forEach((g) => { if (g.state === 'patrol' && g.lookAt === null && Math.random() < 0.5) g.lookAt = g.x + g.dir * 80; });
+    S.live.adapts.push(a);
+    const entry = { level: S.i + 1, live: true, observation: res.observation, decision: a.replace(/_/g, ' '), execution: exec, source: res.source, run: Story.run.id, at: Date.now(), tactics: t, events: [], habits: [], profile: S.plan ? S.plan.player_profile : '' };
+    prog.wardenLog = [...(prog.wardenLog || []), entry].slice(-20);
+    const m = mem(); m.adapts = [...(m.adapts || []), { level: S.i + 1, adaptation: a }].slice(-10);
+    announce(`🧠 WARDEN (${res.source === 'claude' ? 'LIVE' : 'BUILT-IN'}): "${res.radio}"`);
+    hudCache.warden = null; saveProg();
+  },
+};
+const plural2 = (k) => (k === 'shadow' ? 'shadows' : (k || 'hiding spot') + 's');
+
 const FILE_TEXT = [
   '"Subject 427: release date reached. Recommendation: HOLD. Behavioural data too valuable."',
   '"Guard efficiency scores attached. Officer D. Pruitt flagged: sympathetic to inmates."',
@@ -384,7 +513,7 @@ async function sendTalk(text) {
   renderTalk();
   $('talkLog').insertAdjacentHTML('beforeend', `<div class="msg them typing"><b>${esc(CHARS[id].name)}</b><span class="dots"><i></i><i></i><i></i></span></div>`); $('talkLog').scrollTop = 1e6;
   const done = Object.keys(r.done).filter((k) => k.startsWith(id + ':')).map((k) => k.split(':')[1]);
-  const state = { trust: st.trust, suspicion: st.suspicion, memory: st.memory, items: r.items.map((k) => ITEM_NAMES[k] || k), done, smokes: r.smokes, level: S.i + 1, profile: S.plan ? S.plan.player_profile : 'The New Arrival', promised: !!r.promises[id], betrayed: st.betrayed };
+  const state = { trust: st.trust, suspicion: st.suspicion, memory: st.memory, items: r.items.map((k) => ITEM_NAMES[k] || k), done, smokes: r.smokes, level: S.i + 1, profile: S.plan ? S.plan.player_profile : 'The New Arrival', promised: !!r.promises[id], betrayed: st.betrayed, files: r.files.length, events: r.events.slice(-4).map((e) => e.txt), recent: st.history.filter((m) => m.role === 'assistant').slice(-4).map((m) => m.content) };
   const history = st.history.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: m.content }));
   const res = await AI.talk(id, history, text, state);
   talkBusy = false; $('talkSend').disabled = false;
@@ -393,7 +522,7 @@ async function sendTalk(text) {
   st.history[st.history.length] = { role: 'assistant', content: res.data.reply, fx: fx.join(' · ') };
   st.history = st.history.slice(-16);
   saveProg();
-  if (talkId === id) { renderTalk(); Audio.talk && Audio.talk(); if (!isTouch) $('talkInput').focus(); }
+  if (talkId === id) { renderTalk(); Audio.talk && Audio.talk(); if (!isTouch && !listening) $('talkInput').focus(); if (prog.talkVoice) speakAs(id, res.data.reply); }
   if (fx.closeAfter) setTimeout(() => { if (talkId === id) closeTalk(); fx.closeAfter(); }, 1400);
 }
 // The engine's referee: the AI suggested an action; apply it only if the rules allow it.
@@ -406,7 +535,7 @@ function applyTalk(id, d, text) {
   if (st.trust !== t0) fx.push(`Trust ${st.trust > t0 ? '+' : ''}${st.trust - t0}`);
   if (d.suspicion_delta > 0) fx.push(`Suspicion +${d.suspicion_delta}`);
   if (d.remember) { st.memory.push(d.remember); st.memory = st.memory.slice(-8); }
-  if (d.intent === 'bribe' && r.smokes > 0 && d.trust_delta > 0 && id !== 'dale') { r.smokes--; fx.push('-1 smokes'); }
+  if (d.intent === 'bribe' && r.smokes > 0 && d.trust_delta > 0 && id !== 'dale' && id !== 'james' && d.action !== 'sell_tip') { r.smokes--; fx.push('-1 smokes'); }
   if (r.promises[id] && (d.intent === 'betray' || d.intent === 'threaten')) { st.betrayed = true; fx.push('💔 They feel betrayed'); }
   const doneKey = (a) => `${id}:${a}`, did = (a) => r.done[doneKey(a)], mark = (a) => (r.done[doneKey(a)] = S.i + 1);
   const T = st.trust, blocked = (why) => fx.push(`⛔ Engine blocked "${d.action}" (${why})`);
@@ -459,6 +588,28 @@ function applyTalk(id, d, text) {
       if (T < 0) { r.flags.snitched = true; mark(a); fx.push('🐀 Snitched'); fx.closeAfter = () => { dispatchResponder(S.P.p, S.P.x); toast('🐀 Mags snitched! A guard is coming.', 'bad'); }; }
       else blocked('not angry enough');
       break;
+    case 'sell_tip':
+      if (r.smokes < 1) { blocked('no smokes'); break; }
+      r.smokes--; fx.push('-1 smokes');
+      if (S.loot.some((l) => l.t === 'file')) { S.ev.fileHint = 25; fx.push('📁 File location marked'); } else fx.push('No file left on this level');
+      break;
+    case 'report_plan': {
+      const m = /drain/i.test(text) ? 'drain' : /tunnel/i.test(text) ? 'tunnel' : /laundry|van/i.test(text) ? 'laundry' : /bus|transport/i.test(text) ? 'bus' : /control/i.test(text) ? 'control' : /gate/i.test(text) ? 'gate' : null;
+      if (!m) { blocked('no plan was mentioned'); break; }
+      if (T >= 4) { blocked('too loyal'); break; }
+      r.flags.leakedRoute = m; mem().leakedRoute = m; mark(a);   // secret: the player only finds out later
+      break;
+    }
+    case 'confess':
+      if (T >= 4) { mark(a); r.flags.mikeConfessed = true; if (mem().leakedRoute) { mem().leakedRoute = null; r.flags.leakedRoute = null; } fx.push('😔 Mike confessed: he was the Warden\'s informant'); } else blocked('needs trust 4');
+      break;
+    case 'become_ally':
+      if (did(a)) break;
+      if (r.files.length >= 3 && T >= 1) { r.clues.push('james_ally'); mark(a); fx.push('🛡️ Officer James is your ally'); toast('🛡️ Officer James believes you. He\'ll kill the final wing\'s cameras and can open the gate from the control room.', 'key'); } else blocked(r.files.length < 3 ? 'needs 3 WARDEN FILES' : 'trust too low');
+      break;
+    case 'confiscate':
+      if (r.smokes > 0) { fx.push(`-${r.smokes} smokes (confiscated)`); r.smokes = 0; }
+      break;
     case 'share_truth':
       if (did(a)) break;
       if (T >= 2) { r.clues.push('truth'); mark(a); fx.push('📖 The truth about Project WARDEN'); toast('📖 TRUTH: Greyhollow is Project WARDEN, and it keeps you past your release date.', 'key'); } else blocked('needs trust 2');
@@ -475,11 +626,11 @@ function applyTalk(id, d, text) {
 // ───────── endings ─────────
 const ENDINGS = {
   betrayal: { name: 'THE BETRAYAL', desc: 'Escaped, but left behind an ally who was promised a way out', icon: '💔' },
-  truth: { name: 'THE TRUTH', desc: 'Escaped carrying every WARDEN FILE and the truth about Project WARDEN', icon: '📖' },
+  truth: { name: 'THE TRUTH BEHIND GREYHOLLOW', desc: 'Escaped carrying every WARDEN FILE and the truth about Project WARDEN', icon: '📖' },
   inside: { name: 'THE INSIDE JOB', desc: 'Escaped with the help of a guard secretly working against the Warden', icon: '🕵️' },
-  master: { name: 'THE MASTER ESCAPE', desc: 'Escaped through all five levels without a single detection, alarm or capture', icon: '👻' },
-  escape: { name: 'THE ESCAPE', desc: 'Escaped Greyhollow', icon: '🏃' },
-  victory: { name: "THE WARDEN'S VICTORY", desc: 'The Warden predicted every move in the final wing and stopped the escape', icon: '🧠' },
+  master: { name: 'PERFECT ESCAPE', desc: 'Escaped through all five levels without a single detection, alarm or capture', icon: '👻' },
+  escape: { name: 'THE GREAT ESCAPE', desc: 'Escaped Greyhollow', icon: '🏃' },
+  victory: { name: 'THE WARDEN WINS', desc: 'The Warden predicted every move in the final wing and stopped the escape', icon: '🧠' },
 };
 function runTotals() {
   const r = Story.run, lv = Object.values(r.levels);
@@ -492,7 +643,7 @@ function decideEnding(route) {
   const r = Story.run, tot = runTotals(), out = [];
   if (r.promises.rick && route !== 'drain') out.push('betrayal');
   if (r.files.length === 5 && r.clues.includes('truth')) out.push('truth');
-  if (route === 'bus' || r.clues.includes('helper')) out.push('inside');
+  if (route === 'bus' || route === 'control' || r.clues.includes('helper')) out.push('inside');
   if (tot.levels === 5 && tot.detections === 0 && tot.alarms === 0 && tot.caught === 0) out.push('master');
   out.push('escape');
   return out;
@@ -503,6 +654,7 @@ function runFacts(route) {
   const enemies = Object.entries(r.npc).filter(([, n]) => n.trust <= -2 || n.betrayed).map(([k]) => CHARS[k].name);
   return {
     route: ROUTE_NAMES[route] || 'nowhere (captured)', allies, enemies, promised_rick: !!r.promises.rick, rick_came_along: !!r.flags.rickSaved,
+    james_ally: r.clues.includes('james_ally'), mike_informed_warden: !!r.flags.leakedRoute, mike_confessed: !!r.flags.mikeConfessed,
     warden_files: r.files.length, truth_known: r.clues.includes('truth'), dale_helped: r.clues.includes('helper') || r.clues.includes('transport_code'),
     detections: tot.detections, alarms: tot.alarms, times_caught: tot.caught, minutes: Math.round(tot.seconds / 60),
     warden_profile: AI.lastPlan ? AI.lastPlan.player_profile : 'unknown', events: r.events.slice(-5).map((e) => e.txt),
@@ -512,6 +664,7 @@ function runFacts(route) {
 function finishRun(route) {
   const r = Story.run;
   r.route = route; r.finished = true;
+  const m = mem(); m.runs = (m.runs || 0) + 1; m.routes[route] = (m.routes[route] || 0) + 1; m.lastRoute = route; m.leakedRoute = null;
   const list = decideEnding(route);
   prog.endings = prog.endings || []; for (const e of list) if (!prog.endings.includes(e)) prog.endings.push(e);
   prog.routesUsed = prog.routesUsed || []; if (!prog.routesUsed.includes(route)) prog.routesUsed.push(route);
@@ -619,4 +772,32 @@ function speak(text) {
     if (v) u.voice = v;
     speechSynthesis.speak(u);
   } catch (e) { /* voice is optional */ }
+}
+
+// ───────── voice chat: speak to characters, hear them answer (browser speech, no extra API) ─────────
+let rec = null, listening = false;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function speakAs(id, text) {
+  if (!window.speechSynthesis || !(prog.sfx || prog.music)) return;
+  try {
+    speechSynthesis.cancel();
+    const v = CHARS[id].voice || {}, u = new SpeechSynthesisUtterance(text);
+    u.pitch = v.pitch || 1; u.rate = v.rate || 1;
+    const voices = speechSynthesis.getVoices().filter((x) => /^en/i.test(x.lang));
+    const fem = voices.filter((x) => /female|zira|samantha|susan|hazel|karen|victoria|aria|jenny/i.test(x.name));
+    const male = voices.filter((x) => !fem.includes(x));
+    const pool = v.female ? (fem.length ? fem : voices) : (male.length ? male : voices);
+    if (pool.length) u.voice = pool[Object.keys(CHARS).indexOf(id) % pool.length];
+    speechSynthesis.speak(u);
+  } catch (e) { /* voice is optional */ }
+}
+function toggleMic() {
+  if (!SR) { toast('Voice input needs Chrome or Edge. You can still type.', 'bad'); return; }
+  if (listening) { rec && rec.stop(); return; }
+  rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1;
+  let finalText = '';
+  rec.onresult = (e) => { let t = ''; for (const r of e.results) { t += r[0].transcript; if (r.isFinal) finalText = t; } $('talkInput').value = t; };
+  rec.onend = () => { listening = false; $('talkMic').classList.remove('on'); const t = (finalText || $('talkInput').value).trim(); if (t && talkId) sendTalk(t); };
+  rec.onerror = (e) => { listening = false; $('talkMic').classList.remove('on'); if (e.error === 'not-allowed') toast('Microphone blocked. Allow it in the browser, or type instead.', 'bad'); };
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); rec.start(); listening = true; $('talkMic').classList.add('on'); $('talkInput').value = ''; $('talkInput').placeholder = 'Listening… speak now'; } catch (e) { listening = false; }
 }

@@ -87,3 +87,12 @@ Without credentials, a rule-based built-in Warden (`public/great-escape/ai.js`) 
 - **Six endings** decided by game state (Escape, Master Escape, Betrayal, Inside Job, Truth, Warden's Victory), with an AI-written epilogue, a final report and 10 achievements.
 - **Meet Your Warden** dashboard, opening cinematic, optional Warden voice, prison ambience.
 - Server: `/api/talk`, structured JSON schemas, timeouts, retries, caching and de-duplication. Without credentials everything falls back to the built-in mode, which is clearly labelled BUILT-IN instead of LIVE.
+
+## Live Warden & memory update
+
+- **Live adaptation**: during a level the Warden reviews what its guards and cameras actually saw (hides nobody saw don't count) and makes up to 3 bounded changes: search a hiding-spot type more often, add glance-backs, retime patrols, widen flashlights, tighten cameras, or stand down when you change strategy. In LIVE mode Claude picks from the options the engine allows; offline, rules decide.
+- **Persistent memory**: past captures, failed and successful strategies, routes used, and plans leaked by informants. Briefings reference them ("I remember your little laundry-van incident"), and a remembered route gets a guard sweep when you approach it.
+- **Mike and Officer James** join Rick, Dale, Mags and Doc. Tell Mike your plan and he secretly reports it, unless he trusts you enough to confess. Show James 3+ WARDEN FILES calmly and he becomes an ally: he cuts the final wing's cameras and opens the Security Control Room route.
+- **Voice chat**: 🎤 speak to characters (browser speech recognition) and hear each one answer in their own voice. Typing still works, and both have the same consequences.
+- **New events**: inmate alliance, suspicious guard, secret opportunity, prisoner betrayal (each validated against game state).
+- **Dashboard**: predictions and an observation → decision → execution log covering decisions before and during each level. Plus a pause screen with objective and security, a Warden quip when you're caught, a red edge pulse when spotted, and an escape celebration.

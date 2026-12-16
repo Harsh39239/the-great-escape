@@ -4,8 +4,9 @@
 // All numbers it returns are clamped by the server and again by the game, so levels stay beatable.
 
 export const HIDE_KINDS = ["none", "locker", "crate", "plant", "shadow", "barrel"];
-export const PROFILES = ["The New Arrival", "The Silent Strategist", "The Speed Demon", "The Shadow Master", "The Master Deceiver", "The Reckless Prisoner"];
-export const EVENTS = ["none", "shift_change", "camera_malfunction", "inmate_fight", "lockdown_drill", "informant_tip", "surprise_inspection"];
+export const PROFILES = ["The New Arrival", "The Silent Strategist", "The Speed Demon", "The Shadow Walker", "The Master Deceiver", "The Reckless Prisoner"];
+export const EVENTS = ["none", "shift_change", "camera_malfunction", "inmate_fight", "lockdown_drill", "informant_tip", "surprise_inspection", "inmate_alliance", "suspicious_guard", "secret_opportunity", "prisoner_betrayal"];
+export const ADAPTATIONS = ["none", "inspect_lockers", "inspect_crates", "inspect_plants", "inspect_shadows", "inspect_barrels", "add_lookbacks", "retime_patrols", "widen_flashlights", "tighten_cameras", "stand_down"];
 export const SECURITY = ["none", "faster_response", "erratic_cameras", "sharper_night_shift"];
 
 const lines = (n, desc) => ({ type: "array", description: `${n} short lines (max 60 characters each): ${desc}`, items: { type: "string" } });
@@ -64,6 +65,28 @@ export const planSchema = {
   },
 };
 
+export const adaptSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["adaptation", "radio", "observation"],
+  properties: {
+    adaptation: { type: "string", enum: ADAPTATIONS, description: "One live tactical adjustment, chosen ONLY from the options the engine says are allowed right now." },
+    radio: { type: "string", description: "What the Warden says over the radio (max 110 characters), smug, addressing 427." },
+    observation: { type: "string", description: "The observed pattern you are reacting to, max 90 characters." },
+  },
+};
+export function buildAdaptPrompt(p) {
+  return `Mid-level tactical review, level ${p.level}/5. You only know what your guards and cameras actually observed (imperfect information).
+Observed this level: ${JSON.stringify(p.observed)}
+Current tactics: ${JSON.stringify(p.tactics)}
+Allowed adjustments right now (pick one, or "none" if nothing is justified): ${JSON.stringify(p.options)}
+If the prisoner stopped doing something you were countering, "stand_down" relaxes that counter. Stay fair.`;
+}
+export function sanitizeAdapt(d, options) {
+  const ok = Array.isArray(options) ? options : [];
+  return { adaptation: ADAPTATIONS.includes(d?.adaptation) && (d.adaptation === "none" || ok.includes(d.adaptation)) ? d.adaptation : "none", radio: str(d?.radio, 130), observation: str(d?.observation, 110) };
+}
+
 export const epilogueSchema = {
   type: "object",
   additionalProperties: false,
@@ -111,6 +134,7 @@ Guards in level: ${p.guardCount}. Cameras: ${p.cameraCount}. Hiding spots availa
 PLAYER TELEMETRY (whole session so far):
 ${JSON.stringify(p.telemetry, null, 1)}
 
+"memory" is what you remember from earlier attempts and runs (routes used, where they failed, what worked): reference it in the briefing when relevant, e.g. "Welcome back, 427. I remember your little laundry-van escape. We have made arrangements."
 How to read it: "profile_hints" are pre-computed signals; "close_calls" = times a guard got suspicious but they got away; "talks" counts what they tried in conversations; "best_streak" = levels in a row without being seen; "hides" counts which hiding spots they use; "caught" says what catches them; "idle_ratio" near 1 means very patient, near 0 means always moving; "follows_guards" counts how often they walked right behind a guard; "levels" lists past results.
 Rules: if there is no data yet, introduce yourself to the new prisoner and use mild tactics. Pick inspect_hide_kind only from the available hiding spots. Later levels may be tougher, but never set every multiplier to its maximum at once.
 If the player is struggling (many catches, low stars), go easier and pick helpful events (informant_tip, shift_change). If they are dominating, escalate within the limits. Do not stage lockdown_drill or surprise_inspection on level 1 or 2.

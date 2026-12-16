@@ -28,7 +28,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // ───────── progress & settings ─────────
 const SAVE_KEY = 'great-escape-v1';
-let prog = { unlocked: 1, stars: [], times: [], sfx: true, music: true, hints: true, voice: true };
+let prog = { unlocked: 1, stars: [], times: [], sfx: true, music: true, hints: true, voice: true, talkVoice: true };
 try { Object.assign(prog, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* fresh start */ }
 prog.tele = fixTelemetry(Object.assign(newTelemetry(), prog.tele || {}));
 function saveProg() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(prog)); } catch (e) { /* storage full or blocked */ } }
@@ -240,6 +240,7 @@ function hideIn(h) {
   for (const g of S.guards) if (g.state !== 'sleep' && guardSees(g) && (g.state === 'chase' || g.meter > 0.45)) g.sawHide = true;
   P.hidden = h; P.x = h.x; P.vx = 0; P.hideAnim = 0; Audio.hide();
   prog.tele.hides[h.k] = (prog.tele.hides[h.k] || 0) + 1; S.hidesHere = (S.hidesHere || 0) + 1;
+  if (!S.demo && S.live) { Live.onHide(h); S.hidesUsed[h.k] = (S.hidesUsed[h.k] || 0) + 1; }
   burst(h.x, plat(h.p).y - 50, '#9aa3ad', 6);
 }
 function unhide() { if (!S.P.hidden) return; S.P.hidden = null; Audio.hide(); }
@@ -375,7 +376,7 @@ function planInspection(g) {
   const tx = g.dir > 0 ? d.x2 : d.x1;
   // never the spot the prisoner is already in: that would be a no-win trap
   const cands = S.L.hides.filter((h) => h !== (S.P && S.P.hidden) && h.p === g.p && h.k === K && (h.x - g.x) * g.dir >= 120 && (tx - h.x) * g.dir >= -30 && clearBetween(g.p, g.x, h.x));
-  for (const h of cands) if (legRoll(g, S.L.hides.indexOf(h)) < 0.45) { g.inspectNext = h; say(g, 'inspect'); break; }
+  for (const h of cands) if (legRoll(g, S.L.hides.indexOf(h)) < (S.inspectBoost || 0.45)) { g.inspectNext = h; say(g, 'inspect'); break; }
 }
 function moveGuard(g, tx, speed, dt) {
   const dx = tx - g.x;
@@ -619,7 +620,8 @@ function caught(g, why) {
   saveProg();
   if (g && !g.counted) S.detections++;
   Audio.alarm(false); Audio.caught(); S.shake = 0.5; flash();
-  if (Story.onCaught()) { $('caughtSub').textContent = 'The Warden saw it coming…'; show('caught'); return; }
+  if (Story.onCaught(why, g)) { $('caughtSub').textContent = 'The Warden saw it coming…'; show('caught'); return; }
+  $('caughtWarden').textContent = caughtQuip(why, g);
   $('caughtSub').textContent = why === 'inspected' ? 'The Warden knew where you\'d hide…' : S.cpIndex >= 0 ? 'Back to the last checkpoint…' : 'Back to the start…';
   show('caught');
   setTimeout(() => {
@@ -632,6 +634,20 @@ function caught(g, why) {
     });
   }, 1400);
 }
+const QUIPS = {
+  inspected: ['I knew you would pick that spot.', 'Predictable. I logged every hiding place you ever used.', 'Hide-and-seek is my favourite game, 427.'],
+  camera: ['Smile, 427. You are on my favourite channel.', 'My cameras never blink.', 'Caught on tape. Again.'],
+  guard: ['Right into his flashlight. Delightful.', 'My guards thank you for the exercise.', 'Every capture makes me smarter, 427.'],
+};
+function caughtQuip(why, g) {
+  const k = why === 'inspected' ? 'inspected' : S.alarm > 0 && (!g || g.state !== 'chase') ? 'camera' : 'guard';
+  const a = QUIPS[k]; return '🧠 WARDEN: "' + a[(S.caughts + S.i) % a.length] + '"';
+}
+// a small celebration as you slip out
+function escapeFx() {
+  const P = S.P; for (let k = 0; k < 4; k++) setTimeout(() => S && burst(P.x + (Math.random() - 0.5) * 60, P.y - 60 - Math.random() * 40, ['#5ee07a', '#ffd23f', '#9be7ff'][k % 3], 16), k * 120);
+  $('vignette').classList.add('win'); setTimeout(() => $('vignette').classList.remove('win'), 1400);
+}
 function winLevel() {
   if (mode !== 'play') return;
   mode = 'win'; Audio.alarm(false); Audio.win();
@@ -641,7 +657,8 @@ function winLevel() {
   prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, i + 2));
   prog.tele.levels.push({ level: i + 1, seconds: Math.round(S.time), detections: d, caught: S.caughts, stars });
   Story.run.levels[i + 1] = { seconds: Math.round(S.time), detections: d, caught: S.caughts, alarms: S.alarmsHere || 0, countered: !!(S.plan && S.plan.habits && S.plan.habits.length) };
-  if (d === 0) unlockAch('ghost');
+  if (d === 0) { unlockAch('ghost'); const m = mem(), top = Object.entries(S.hidesUsed || {}).sort((a, b) => b[1] - a[1])[0]; const k = top ? `hiding in ${plural2(top[0])}` : 'moving fast and never hiding'; m.worked[k] = (m.worked[k] || 0) + 1; }
+  escapeFx();
   const route = S.route || 'gate';
   if (i === LEVELS.length - 1) S.endings = finishRun(route);
   prog.tele.levels = prog.tele.levels.slice(-10);
@@ -1529,7 +1546,7 @@ function updateHUD() {
   else if (chase) { st = 'alarm'; label = 'SPOTTED!'; fill = 1; }
   else if (m > 0.04) { st = 'warn'; label = 'SUSPICIOUS'; fill = Math.min(1, m); }
   else if (S.P.hidden) { st = 'hidden-st'; label = 'HIDDEN'; fill = 0; }
-  if (hudCache.det !== st + label) { hudCache.det = st + label; $('hudDetect').className = 'detect ' + st; $('detectLabel').textContent = label; }
+  if (hudCache.det !== st + label) { hudCache.det = st + label; $('hudDetect').className = 'detect ' + st; $('detectLabel').textContent = label; $('vignette').classList.toggle('alert', st === 'alarm'); $('vignette').classList.toggle('warn', st === 'warn'); }
   $('detectFill').style.width = Math.round(fill * 100) + '%';
   // prompt
   const tg = S.target;
@@ -1712,7 +1729,17 @@ function showIntro() {
   clearTimeout(showIntro.t); showIntro.t = setTimeout(endIntro, 6500);
 }
 function endIntro() { if (mode !== 'intro') return; hide('intro'); mode = 'play'; }
-function pauseGame() { if (mode !== 'play') return; mode = 'pause'; input.L = input.R = false; show('pause'); Audio.alarm(false); }
+function pauseGame() {
+  if (mode !== 'play') return; mode = 'pause'; input.L = input.R = false;
+  const gi = goalIndex(), goal = gi >= 0 ? S.L.goals[gi].text : 'Reach the exit';
+  const live = S.live ? S.live.adapts.map((a) => a.replace(/_/g, ' ')) : [];
+  $('pauseInfo').innerHTML = `<div><span>LEVEL ${S.i + 1}</span><b>${esc(S.L.name)}</b></div><div><span>OBJECTIVE</span><b>${esc(goal)}</b></div>
+    <div><span>WARDEN'S PROFILE OF YOU</span><b>${esc(S.plan ? S.plan.player_profile : 'Still studying you')}</b></div>
+    <div><span>SECURITY</span><b>${tacticTags(S.tac).map(esc).join(' · ')}</b></div>
+    ${live.length ? `<div><span>LIVE CHANGES THIS LEVEL</span><b>${esc(live.join(', '))}</b></div>` : ''}
+    <div><span>RUN</span><b>${Story.hud().replace(/<[^>]+>/g, ' ')}</b></div>`;
+  show('pause'); Audio.alarm(false);
+}
 function resumeGame() { if (mode !== 'pause') return; hide('pause'); mode = 'play'; if (S.alarm > 0) Audio.alarm(true); }
 function restartLevel() { if (!S || S.demo) return; hide('pause'); hide('win'); hide('caught'); hide('modal'); fade(() => startLevel(S.i)); }
 function renderLevelGrid() {
@@ -1725,7 +1752,7 @@ function renderLevelGrid() {
 function syncSoundButtons() {
   const on = prog.sfx || prog.music;
   ['btnSound', 'btnSoundMenu'].forEach((id) => $(id).classList.toggle('off', !on));
-  $('setSfx').checked = prog.sfx; $('setMusic').checked = prog.music; $('setHints').checked = prog.hints; $('setVoice').checked = !!prog.voice;
+  $('setSfx').checked = prog.sfx; $('setMusic').checked = prog.music; $('setHints').checked = prog.hints; $('setVoice').checked = !!prog.voice; $('setTalkVoice').checked = $('talkVoice').checked = !!prog.talkVoice;
 }
 function toggleSound() {
   Audio.init();
@@ -1743,6 +1770,8 @@ $('btnEndNew').onclick = () => { Audio.click(); const victory = $('btnEndRetry')
 $('btnEndRetry').onclick = () => { Audio.click(); hide('ending'); playLevel(LEVELS.length - 1); };
 $('btnNewRun').onclick = () => { if (confirm('Start a new escape run? Your items, friendships and files from this run are cleared (stars stay).')) { prog.run = newRun(); saveProg(); toast('New run started', ''); } };
 $('setVoice').onchange = (e) => { prog.voice = e.target.checked; saveProg(); };
+$('setTalkVoice').onchange = $('talkVoice').onchange = (e) => { prog.talkVoice = e.target.checked; $('setTalkVoice').checked = $('talkVoice').checked = prog.talkVoice; saveProg(); };
+$('talkMic').onclick = toggleMic;
 $('btnLevels').onclick = () => { Audio.init(); Audio.click(); screenBack = mode === 'pause' ? 'pause' : 'menu'; renderLevelGrid(); only('levels'); };
 $('btnWarden').onclick = () => { Audio.init(); Audio.click(); screenBack = 'menu'; renderWardenFile(); only('warden'); };
 $('btnForget').onclick = () => { prog.tele = newTelemetry(); prog.wardenLog = []; AI.lastPlan = null; saveProg(); AI.invalidate(); AI.plans = {}; renderWardenFile(); toast('Your file has been shredded', ''); };
@@ -1810,10 +1839,36 @@ const PROFILE_DESC = {
   'The New Arrival': 'Not enough data yet. The Warden is watching your first moves.',
   'The Silent Strategist': 'Patient and careful. Waits for the right moment.',
   'The Speed Demon': 'Always moving. Fast, but takes risks near flashlights.',
-  'The Shadow Master': 'Lives in hiding spots, rarely seen.',
+  'The Shadow Walker': 'Lives in hiding spots and shadows, rarely seen.',
   'The Master Deceiver': 'Talks, bribes and bluffs past problems.',
   'The Reckless Prisoner': 'Gets spotted often and runs for it.',
 };
+const EXEC = {
+  inspect_hide_kind: (v) => `Guards search ${v}s on patrol (marked 🔦).`, lookback: () => 'Guards glance back mid-patrol.', unpredictable: () => 'Patrol pauses are irregular.',
+  guard_speed: () => 'Guards walk faster.', reaction: () => 'Guards notice movement sooner.', vision: () => 'Flashlights reach further.', camera_speed: () => 'Cameras sweep faster.',
+  patrol_shift: (v) => (v === 'reverse' ? 'Patrols start the other way.' : 'Patrol routes are longer.'), extra_security: (v) => `Extra security: ${String(v).replace(/_/g, ' ')}.`,
+};
+function odeRows(log) {
+  const rows = [];
+  for (const e of log.slice(-8).reverse()) {
+    const tag = `<i class="${e.source === 'claude' ? 'on' : ''}">${e.source === 'claude' ? 'LIVE AI' : 'BUILT-IN'}</i> L${e.level}${e.live ? ' · during play' : ' · before level'}`;
+    if (e.live) rows.push(`<div class="ode"><div class="o"><span>OBSERVATION</span>${esc(e.observation)}</div><div class="d"><span>DECISION</span>${esc(e.decision)}</div><div class="x"><span>EXECUTION</span>${esc(e.execution)}</div><em>${tag}</em></div>`);
+    else for (const h of (e.habits || []).slice(0, 2)) rows.push(`<div class="ode"><div class="o"><span>OBSERVATION</span>${esc(h.habit)}</div><div class="d"><span>DECISION</span>${esc(h.response)}</div><div class="x"><span>EXECUTION</span>${esc(tacticTags(e.tactics).join(', '))}</div><em>${tag}</em></div>`);
+    if (rows.length >= 6) break;
+  }
+  return rows;
+}
+function predictions() {
+  const t = prog.tele, m = prog.memory || {}, out = [];
+  const fav = Object.entries(t.hides).sort((a, b) => b[1] - a[1])[0];
+  if (fav && fav[1] >= 3) out.push(`You will reach for a ${fav[0]} the moment a guard appears.`);
+  const tot = t.idle + t.moving; if (tot > 30) out.push(t.idle / tot > 0.5 ? 'You will wait for patrols to pass before moving.' : 'You will keep moving and take risks near flashlights.');
+  if (t.follows >= 3) out.push('You will walk right behind a guard\'s back.');
+  if (m.lastRoute) out.push(`You will try the ${ROUTE_NAMES[m.lastRoute]} again.`);
+  if (m.leakedRoute) out.push(`You plan to use the ${ROUTE_NAMES[m.leakedRoute]}. (Someone told me.)`);
+  const fail = Object.entries(m.failed || {}).sort((a, b) => b[1] - a[1])[0]; if (fail) out.push(`You will get caught ${fail[0]} again: it has happened ${fail[1]} times.`);
+  return out.length ? out : ['Not enough data. Every move you make teaches me more.'];
+}
 function renderDash() {
   const log = prog.wardenLog || [], p = AI.lastPlan || (log.length ? { ...log[log.length - 1], player_profile: log[log.length - 1].profile } : null);
   const now = log[log.length - 1], before = log.length > 1 ? log[log.length - 2] : null;
@@ -1831,6 +1886,10 @@ function renderDash() {
       <div class="d-card d-sec"><span>SECURITY LEVEL</span><b>${'▮'.repeat(sec)}<em>${'▮'.repeat(5 - sec)}</em></b><i>${sec}/5 · ${now ? 'set for Level ' + now.level : 'no orders yet'}</i></div>
     </div>
     ${now && now.briefing ? `<div class="d-brief">📢 “${esc(now.briefing)}”</div>` : ''}
+    <h4>OBSERVATION → DECISION → EXECUTION</h4>
+    <div class="d-ode">${odeRows(log).join('') || '<div class="d-empty">Nothing observed yet. Play a level: the Warden adapts before and DURING every level.</div>'}</div>
+    <h4>PREDICTIONS: WHAT IT EXPECTS YOU TO DO NEXT</h4>
+    <ul class="d-pred">${predictions().map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     <h4>WHAT IT LEARNED · WHAT IT DID · WHY</h4>
     <div class="d-habits">${now && now.habits.length ? now.habits.map((h) => `<div class="d-habit"><div><span>PLAYER HABIT DETECTED</span>${esc(h.habit)}</div><div><span>WARDEN RESPONSE</span>${esc(h.response)}</div><div><span>AI REASONING</span>${esc(h.why)}</div></div>`).join('') : '<div class="d-empty">No habits detected yet. Play a level and the Warden will start building your profile.</div>'}</div>
     <h4>SECURITY STRATEGY: BEFORE vs NOW</h4>

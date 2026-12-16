@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { CHARACTERS, responseSchema, buildSystemPrompt, buildEpiloguePrompt } from "./characters.js";
-import { WARDEN_SYSTEM, planSchema, debriefSchema, epilogueSchema, buildPlanPrompt, buildDebriefPrompt, buildEpiloguePrompt as buildWardenEpilogue, sanitizePlan, sanitizeDebrief, sanitizeEpilogue } from "./warden.js";
+import { WARDEN_SYSTEM, planSchema, debriefSchema, epilogueSchema, buildPlanPrompt, buildDebriefPrompt, buildEpiloguePrompt as buildWardenEpilogue, sanitizePlan, sanitizeDebrief, sanitizeEpilogue, adaptSchema, buildAdaptPrompt, sanitizeAdapt } from "./warden.js";
 import { INMATES, talkSchema, buildTalkSystem, sanitizeTalk } from "./inmates.js";
 import { createHash } from "node:crypto";
 
@@ -146,17 +146,17 @@ async function cached(key, useCache, fn) {
 
 // The Great Escape's AI Warden: plans guard tactics + events, grades escapes, and narrates the ending.
 async function handleWarden(body) {
-  const kind = ["plan", "debrief", "epilogue"].includes(body.kind) ? body.kind : "plan";
+  const kind = ["plan", "debrief", "epilogue", "adapt"].includes(body.kind) ? body.kind : "plan";
   const p = body.payload || {};
   const hideKinds = Array.isArray(p.hideKinds) ? p.hideKinds.map(String).slice(0, 6) : [];
   const prompt = kind === "plan" ? buildPlanPrompt({ ...p, hideKinds, telemetry: p.telemetry || {} })
-    : kind === "debrief" ? buildDebriefPrompt(p) : buildWardenEpilogue(p);
-  const schema = kind === "plan" ? planSchema : kind === "debrief" ? debriefSchema : epilogueSchema;
+    : kind === "debrief" ? buildDebriefPrompt(p) : kind === "adapt" ? buildAdaptPrompt(p) : buildWardenEpilogue(p);
+  const schema = kind === "plan" ? planSchema : kind === "debrief" ? debriefSchema : kind === "adapt" ? adaptSchema : epilogueSchema;
   const out = await cached(keyOf({ kind, prompt }), true, () => structured({
     system: WARDEN_SYSTEM, messages: [{ role: "user", content: prompt.slice(0, 9000) }], schema, maxTokens: 8000,
   }));
   if (out.refusal) return { status: 200, json: { refusal: true } };
-  const data = kind === "plan" ? sanitizePlan(out.data, hideKinds) : kind === "debrief" ? sanitizeDebrief(out.data) : sanitizeEpilogue(out.data);
+  const data = kind === "plan" ? sanitizePlan(out.data, hideKinds) : kind === "debrief" ? sanitizeDebrief(out.data) : kind === "adapt" ? sanitizeAdapt(out.data, p.options) : sanitizeEpilogue(out.data);
   return { status: 200, json: { data, model: MODEL, cached: !!out.cached } };
 }
 
@@ -175,6 +175,9 @@ async function handleTalk(body) {
     done: Array.isArray(st.done) ? st.done.map((m) => String(m).slice(0, 30)).slice(0, 8) : [],
     smokes: Math.max(0, Math.min(20, Number(st.smokes) || 0)), level: Number(st.level) || 1,
     profile: String(st.profile || "The New Arrival").slice(0, 40), promised: !!st.promised, betrayed: !!st.betrayed,
+    files: Math.max(0, Math.min(5, Number(st.files) || 0)),
+    events: Array.isArray(st.events) ? st.events.map((m) => String(m).slice(0, 80)).slice(-4) : [],
+    recent: Array.isArray(st.recent) ? st.recent.map((m) => String(m).slice(0, 120)).slice(-4) : [],
   };
   const msgs = (Array.isArray(body.history) ? body.history : [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())

@@ -75,6 +75,16 @@ const AI = {
     catch (e) { console.warn('Epilogue fell back to built-in:', e.message); return localEpilogue(facts, ending); }
   },
 
+  // Mid-level tactical review: Claude picks ONE adjustment from the options the engine allows right now.
+  async adapt(payload, fallback) {
+    if (this.online === false) return { ...fallback, source: 'local' };
+    try {
+      const d = await this.post('/api/warden', { kind: 'adapt', payload }, 20000, 0);
+      if (!payload.options.includes(d.adaptation) && d.adaptation !== 'none') return { ...fallback, source: 'local' };
+      return { adaptation: d.adaptation, radio: d.radio || fallback.radio, observation: d.observation || fallback.observation, source: 'claude' };
+    } catch (e) { return { ...fallback, source: 'local' }; }
+  },
+
   // One conversational turn with a character. Returns { data, source } where data follows the talk schema.
   async talk(id, history, message, state) {
     if (this.online !== false) {
@@ -86,8 +96,8 @@ const AI = {
 };
 
 const NEUTRAL_TACTICS = { guard_speed: 1, vision: 1, reaction: 1, camera_speed: 1, inspect_hide_kind: 'none', lookback: false, patrol_shift: 'none', unpredictable: false, extra_security: 'none' };
-const PROFILE_LIST = ['The New Arrival', 'The Silent Strategist', 'The Speed Demon', 'The Shadow Master', 'The Master Deceiver', 'The Reckless Prisoner'];
-const EVENT_LIST = ['shift_change', 'camera_malfunction', 'inmate_fight', 'lockdown_drill', 'informant_tip', 'surprise_inspection'];
+const PROFILE_LIST = ['The New Arrival', 'The Silent Strategist', 'The Speed Demon', 'The Shadow Walker', 'The Master Deceiver', 'The Reckless Prisoner'];
+const EVENT_LIST = ['shift_change', 'camera_malfunction', 'inmate_fight', 'lockdown_drill', 'informant_tip', 'surprise_inspection', 'inmate_alliance', 'suspicious_guard', 'secret_opportunity', 'prisoner_betrayal'];
 const DEFAULT_RADIO = {
   suspicious: ['Huh? Who goes there?', 'Did that shadow just move?', 'I heard something…'],
   chase: ['STOP RIGHT THERE!', 'Prisoner loose! Get him!', 'You\'re not getting away!'],
@@ -141,7 +151,7 @@ function profileFor(t) {
   if (t.deceptions >= 2) return 'The Master Deceiver';
   if (s.det >= 4 || t.alarms >= 4) return 'The Reckless Prisoner';
   if (s.idle !== null && s.idle < 0.25) return 'The Speed Demon';
-  if (s.hidesTotal >= 6 && s.det <= 1) return 'The Shadow Master';
+  if (s.hidesTotal >= 6 && s.det <= 1) return 'The Shadow Walker';
   return 'The Silent Strategist';
 }
 function summarizeTelemetry(t) {
@@ -153,8 +163,28 @@ function summarizeTelemetry(t) {
     idle_ratio: s.idle === null ? null : +s.idle.toFixed(2),
     follows_guards: t.follows, close_calls: t.closeCalls, talks: t.talks, successful_deceptions: t.deceptions,
     floors_used: t.floors, best_streak: s.streak,
+    memory: memorySummary(),
     levels: t.levels.slice(-6),
   };
+}
+
+// The Warden's long-term memory (persists across levels and runs).
+function memorySummary() {
+  const m = (typeof prog !== 'undefined' && prog.memory) || null;
+  if (!m) return {};
+  return {
+    runs_finished: m.runs || 0, escape_routes_used: m.routes || {}, last_escape_route: m.lastRoute || null,
+    recent_captures: (m.captures || []).slice(-5), failed_strategies: m.failed || {}, successful_strategies: m.worked || {},
+    plan_leaked_by_informant: m.leakedRoute || null, live_adaptations_last_run: (m.adapts || []).slice(-4),
+  };
+}
+const ROUTE_WORDS = { gate: 'main-gate', drain: 'storm-drain', tunnel: 'maintenance-tunnel', laundry: 'laundry-van', bus: 'transport-bus', control: 'control-room' };
+function memoryBriefing(i) {
+  const m = (typeof prog !== 'undefined' && prog.memory) || {};
+  if (m.leakedRoute && i >= 3) return `Prisoner 427, a little bird told me about your ${ROUTE_WORDS[m.leakedRoute] || 'secret'} plan. My guards are already waiting.`;
+  if (m.lastRoute && i === 4) return `Welcome back, 427. I remember your little ${ROUTE_WORDS[m.lastRoute] || 'escape'} incident. We have made arrangements.`;
+  if ((m.captures || []).length >= 3 && i >= 1) { const c = m.captures[m.captures.length - 1]; return `Welcome back, 427. Last time my guards caught you ${c.cause === 'camera' ? 'on camera' : c.cause === 'inspected' ? 'hiding in a ' + (c.hide || 'hiding spot') : 'in the open'}. I remember everything.`; }
+  return null;
 }
 
 // ── built-in warden (rules) ──
@@ -211,6 +241,9 @@ function localPlan(i, t, hideKinds) {
   if (t.deceptions >= 1) habits.push({ habit: `Talked guards or inmates into things ${t.deceptions} times`, response: 'Staff warned about smooth talkers', why: 'Words are this prisoner\'s weapon.' });
   if (!events.length) events.push(i === 0 ? 'informant_tip' : ['shift_change', 'camera_malfunction', 'inmate_fight'][(i + t.levels.length) % 3]);
   if (!tips.length) tips.push('I learn from every move you make. Vary your habits and I learn nothing.');
+  const mb = memoryBriefing(i); if (mb) brief = mb;
+  const mem = prog.memory || {};
+  if (mem.lastRoute && i === 4) { habits.push({ habit: `Escaped by the ${ROUTE_WORDS[mem.lastRoute]} last time`, response: 'A guard sweeps that route when you get close', why: 'Prisoners return to what worked.' }); tips.push('Try a different way out: I am watching the one you used last time.'); }
   return {
     player_profile: profile, nickname: nick, warden_briefing: brief,
     reasoning: habits.length ? habits.map((h) => h.response).join('. ') + '.' : 'No data yet, so guards use standard tactics.',
@@ -271,6 +304,8 @@ function classifyIntent(m) {
   return 'smalltalk';
 }
 function localTalk(id, message, st) {
+  const recent = st.recent || [];
+  const pick = (arr) => { const fresh = arr.filter((x) => !recent.some((r) => r && r.startsWith(x.slice(0, 20)))); const pool = fresh.length ? fresh : arr; return pool[Math.floor(Math.random() * pool.length)]; };
   const intent = classifyIntent(message), done = st.done || [];
   let trust = 0, sus = 0, action = 'none', reply = '', mood = 'neutral', remember = '', promised = false;
   const T = () => st.trust + trust;
@@ -283,7 +318,7 @@ function localTalk(id, message, st) {
       else if (intent === 'bluff') { trust = -1; sus = 1; mood = 'amused'; reply = 'The Warden doesn\'t send anyone. The Warden is a box of wires, kid.'; }
       else if (intent === 'question') { if (T() >= 2 || st.promised) { action = ok('share_drain_route') ? 'share_drain_route' : (T() >= 3 || (st.promised && T() >= 2)) && ok('give_wrench') ? 'give_wrench' : 'none'; mood = 'friendly'; reply = action === 'give_wrench' ? 'Here. My wrench. Kept it in my mattress for ten years. Those drain bolts are rusted solid.' : 'Bottom floor of the last wing, by the generator: an old storm drain. Bolts need a wrench. You didn\'t hear it from me.'; } else { sus = 1; mood = 'wary'; reply = 'Asking about ways out on your first night? Either you\'re brave or you\'re a snitch. Earn it.'; } }
       else if (intent === 'alliance' || intent === 'persuade') { trust = 1; mood = 'neutral'; reply = 'Maybe. Show me you\'re not like the last fish. Bring me something nice. Or make me a promise worth keeping.'; }
-      else { trust = 1; mood = 'amused'; reply = ['They call it stew. I call it a crime scene.', 'Twenty years. The walls have stopped listening to me.', 'You\'ve got honest eyes, fish. Don\'t waste them.'][Math.floor(Math.random() * 3)]; }
+      else { trust = 1; mood = 'amused'; reply = pick(['They call it stew. I call it a crime scene.', 'Twenty years. The walls have stopped listening to me.', 'You\'ve got honest eyes, fish. Don\'t waste them.']); }
     },
     dale: () => {
       if (intent === 'bribe') { if (st.smokes > 0) { trust = 1; mood = 'amused'; action = ok('accept_bribe') ? 'accept_bribe' : 'none'; reply = action === 'none' ? 'Already did you one favour tonight.' : 'Hey, fellas! Staff meeting, break room, now. …You\'ve got twenty seconds, four-two-seven.'; remember = 'Bribed me with smokes'; } else { sus = 1; reply = 'A bribe with no smokes. Bold. Stupid, but bold.'; } }
@@ -293,7 +328,7 @@ function localTalk(id, message, st) {
         if (T() >= 4) { action = ok('give_transport_code') ? 'give_transport_code' : ok('reveal_helper') ? 'reveal_helper' : 'none'; mood = 'friendly'; reply = action === 'give_transport_code' ? 'Okay. Transport bus terminal, final wing. Code 7-1-3-9. If anyone asks, you stole it.' : action === 'reveal_helper' ? 'Those doors left unlocked? That was me. The Warden keeps people past their dates. I\'m done helping it.' : 'I\'ve done all I can, kid.'; }
         else { sus = intent === 'question' ? 1 : 0; trust = intent === 'alliance' ? 1 : 0; mood = 'wary'; reply = 'I\'d like to help. I also like my job. Give me a reason to trust you.'; }
       }
-      else { trust = 1; reply = ['Night shift again. The Warden\'s AI rated me "adequate". Adequate!', 'You didn\'t see me eating on duty, I didn\'t see you out of bed.', 'Long night. Long life. Same thing in here.'][Math.floor(Math.random() * 3)]; }
+      else { trust = 1; reply = pick(['Night shift again. The Warden\'s AI rated me "adequate". Adequate!', 'You didn\'t see me eating on duty, I didn\'t see you out of bed.', 'Long night. Long life. Same thing in here.']); }
       if (st.suspicion + sus >= 4 && ok('report_player')) { action = 'report_player'; mood = 'angry'; reply = 'That\'s it. Control, this is Dale. I\'ve got a problem prisoner. Sending the alert.'; }
     },
     mags: () => {
@@ -303,7 +338,32 @@ function localTalk(id, message, st) {
       else if (intent === 'question') { if (T() >= 3) { action = ok('give_uniform') ? 'give_uniform' : 'none'; mood = 'friendly'; reply = 'Laundry van leaves through the loading bay in the last wing. Put this on, keep your head down.'; } else { sus = 1; mood = 'wary'; reply = 'The laundry knows everything, newbie. The laundry also keeps its mouth shut. For now.'; } }
       else if (intent === 'alliance' || intent === 'persuade' || intent === 'promise') { trust = 1; mood = 'friendly'; reply = 'Loyalty goes both ways. The Warden\'s AI killed my parole. You hurt it, you\'re family.'; remember = 'Wants to stick it to the Warden'; }
       else if (intent === 'insult') { trust = -2; mood = 'angry'; reply = 'Careful. I fold people smaller than towels.'; }
-      else { trust = 1; mood = 'amused'; reply = ['Socks go missing. People go missing. Socks I worry about.', 'You look like you need a clean shirt and a better plan.', 'The Warden scores us. Ten out of ten for my folding, at least.'][Math.floor(Math.random() * 3)]; }
+      else { trust = 1; mood = 'amused'; reply = pick(['Socks go missing. People go missing. Socks I worry about.', 'You look like you need a clean shirt and a better plan.', 'The Warden scores us. Ten out of ten for my folding, at least.']); }
+    },
+    mike: () => {
+      const plan = /drain|tunnel|laundry|van|bus|control room|gate|my plan|escape plan|i'?m going to escape|way i'?ll escape/i.test(message);
+      if (plan && (intent === 'question' || intent === 'share_info' || intent === 'smalltalk' || intent === 'alliance' || intent === 'persuade')) {
+        if (T() >= 4) { action = ok('confess') ? 'confess' : 'none'; mood = 'scared'; reply = 'Pal… I have to tell you something. I\'ve been feeding the Warden. For Lily. Not you, though. Never you. I swear.'; }
+        else { action = ok('report_plan') ? 'report_plan' : 'none'; trust = 1; mood = 'friendly'; reply = 'Ooh, buddy, that\'s genius! Tell me more. When are you going? Which night?'; remember = 'Told me their escape plan'; }
+      }
+      else if (intent === 'bribe') { if (st.smokes > 0) { trust = 1; action = 'sell_tip'; mood = 'amused'; reply = 'Pleasure doing business, pal. There\'s a WARDEN FILE stashed on this level. Follow my little red arrow.'; } else { reply = 'No smokes, no service, buddy.'; } }
+      else if (intent === 'threaten' || intent === 'insult') { trust = -2; sus = 1; mood = 'wary'; reply = 'Whoa, whoa. Easy, pal. I\'m a lover, not a fighter.'; remember = 'Got aggressive with me'; }
+      else if (intent === 'question') { mood = 'friendly'; reply = 'Information costs, buddy. Smokes talk. Smokes always talk.'; }
+      else { trust = 1; mood = 'friendly'; reply = pick(['My daughter Lily drew me a horse. Looks like a potato. Best horse ever.', 'Anything you need, buddy. Anything. For a price.', 'You and me? We\'re gonna be great friends, pal.', 'The Warden? Never met the guy. Ha. Ha.']); }
+    },
+    james: () => {
+      const files = st.files || 0;
+      if (intent === 'bribe') { sus = 2; trust = -1; mood = 'angry'; action = st.smokes > 0 ? 'confiscate' : 'none'; reply = 'Attempted bribery of an officer. Hand those over, 427.'; remember = 'Tried to bribe me'; }
+      else if (intent === 'threaten' || intent === 'insult') { sus = 2; trust = -2; mood = 'angry'; reply = 'Watch your mouth, inmate.'; remember = 'Was hostile'; }
+      else if (/file|evidence|proof|document|truth|corrupt|release date|held past/i.test(message)) {
+        if (files >= 3 && T() >= 1) { action = ok('become_ally') ? 'become_ally' : 'none'; mood = 'neutral'; reply = 'These are… real. Release dates ignored. Signed by the Warden. I\'ll handle the cameras in the last wing. And the control room. Go quietly, 427.'; remember = 'Showed me proof of the Warden\'s corruption'; }
+        else if (files >= 3) { mood = 'wary'; trust = 1; reply = 'Papers from an inmate. Convince me you\'re not playing games first.'; }
+        else { sus = 1; mood = 'wary'; reply = `Rumours aren't evidence. You have ${files} pages. Bring me more.`; }
+      }
+      else if (intent === 'question' || intent === 'distract') { sus = 1; mood = 'wary'; reply = 'That\'s not a question an inmate should be asking.'; }
+      else if (intent === 'smalltalk' || intent === 'persuade' || intent === 'alliance') { trust = 1; sus = st.suspicion > 0 ? -1 : 0; mood = 'neutral'; reply = pick(['Keep your head down and we\'ll get along.', 'Twenty years of this job. You learn who\'s lying.', 'Polite. Noted, 427.', 'Something in this prison stinks, and it isn\'t the food.']); }
+      else { reply = 'Move along, 427.'; }
+      if (st.suspicion + sus >= 4 && ok('report_player')) { action = 'report_player'; mood = 'angry'; reply = 'That\'s enough. Control, Calloway here. Requesting backup on 427.'; }
     },
     doc: () => {
       if (intent === 'question' || intent === 'persuade') {
@@ -314,7 +374,7 @@ function localTalk(id, message, st) {
       else if (intent === 'threaten' || intent === 'insult') { trust = -2; mood = 'scared'; action = 'refuse'; reply = 'Fear makes poor conversation. Good day.'; }
       else if (intent === 'bluff') { trust = -1; mood = 'amused'; reply = 'I built half the Warden\'s wiring. It does not send messengers.'; }
       else if (intent === 'bribe') { trust = st.smokes > 0 ? 1 : 0; reply = 'I quit smoking in 1989. But the thought is kind.'; }
-      else { trust = 1; mood = 'friendly'; reply = ['Have you read Dumas? A count escaped a fortress with patience and a spoon.', 'Every system has a blind spot. Even the Warden.', 'Honesty is rare in here. I collect it, like books.'][Math.floor(Math.random() * 3)]; remember = remember || 'Was polite to me'; }
+      else { trust = 1; mood = 'friendly'; reply = pick(['Have you read Dumas? A count escaped a fortress with patience and a spoon.', 'Every system has a blind spot. Even the Warden.', 'Honesty is rare in here. I collect it, like books.']); remember = remember || 'Was polite to me'; }
     },
   };
   R[id]();

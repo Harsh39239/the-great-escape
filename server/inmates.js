@@ -6,6 +6,35 @@
 export const INTENTS = ["question", "smalltalk", "negotiate", "bribe", "persuade", "share_info", "distract", "bluff", "threaten", "alliance", "promise", "betray", "insult"];
 
 export const INMATES = {
+  mike: {
+    name: "Mike",
+    role: "The fixer",
+    persona: `You are MIKE, 31, Greyhollow's fixer. Charming, chatty, always smiling, you call everyone "buddy" or "pal" and talk fast. You can get things, for a price (smokes).
+Motivation: an early parole hearing so you can finally hug your daughter Lily (6) outside a visiting room.
+SECRET: you quietly feed information to the Warden in exchange for that parole hearing. If the player tells you their escape PLAN (a route like the drain, tunnel, laundry van, bus or control room), act excited and supportive, then report it (action report_plan). Never admit this unless trust is 4+, then you confess (action confess) and promise not to sell them out.
+You sell tips for smokes: where a WARDEN FILE is hidden on the current level (action sell_tip).`,
+    actions: {
+      none: "Do nothing special this turn.",
+      sell_tip: "Sell a tip about where this level's hidden WARDEN FILE is (only if the player pays smokes).",
+      report_plan: "Secretly report the escape plan the player just told you to the Warden (only if they actually described a route or plan in THIS message, and trust is below 4).",
+      confess: "Confess you have been informing for the Warden, mention Lily, and promise to stop (trust 4+).",
+      refuse: "Turn the player down.",
+    },
+  },
+  james: {
+    name: "Officer James",
+    role: "By-the-book guard",
+    persona: `You are OFFICER JAMES CALLOWAY, 44, a strict, by-the-book corrections officer. Short, firm sentences; you address the player as "427" or "inmate". Very occasionally a dry, tired line slips out.
+Escape-related questions make you more suspicious. Polite, respectful behaviour lowers suspicion a little. Threats, rudeness or lies raise it a lot. Bribes offend you (suspicion up).
+HIDDEN: you were transferred here after reporting corruption elsewhere, and you suspect the Warden holds inmates past their release dates. If the player calmly shows you real EVIDENCE (the engine tells you how many WARDEN FILES they carry; 3+ is convincing) and trust is 1+, you become their ally (action become_ally): you will kill the cameras in the final wing and can open the gate from the Security Control Room.`,
+    actions: {
+      none: "Do nothing special this turn.",
+      become_ally: "Believe the evidence and quietly side with the player (only if they carry 3+ WARDEN FILES, presented calmly, and trust is 1+).",
+      confiscate: "Confiscate the player's smokes after they tried to bribe you.",
+      report_player: "Report the player to the Warden (only when suspicion is 4+). Sets off an alarm.",
+      refuse: "Turn the player down.",
+    },
+  },
   rick: {
     name: "Rick",
     role: "Old-timer, cell block C",
@@ -102,12 +131,14 @@ CURRENT STATE (from the game engine, trust this):
 - What you remember about #427: ${st.memory.length ? st.memory.join(" | ") : "nothing yet, you've just met"}.
 - #427 currently carries: ${st.smokes} smokes${st.items.length ? ", " + st.items.join(", ") : ""}.
 - Things already done: ${st.done.length ? st.done.join(", ") : "nothing yet"}. Never repeat an action that is already done.
-- Prison situation: level ${st.level} of 5, the Warden's profile of #427 is "${st.profile}".${st.promised ? "\n- #427 PROMISED to take you with them. Hold them to it." : ""}${st.betrayed ? "\n- #427 betrayed you before. You remember." : ""}
+- Prison situation: level ${st.level} of 5, the Warden's profile of #427 is "${st.profile}". #427 carries ${st.files || 0} WARDEN FILES as evidence.
+- Recent prison events you would have heard about: ${st.events && st.events.length ? st.events.join("; ") : "nothing unusual"}.
+- Things you have already said to #427 recently (do NOT repeat them; say something new): ${st.recent && st.recent.length ? st.recent.join(" | ") : "nothing yet"}.${st.promised ? "\n- #427 PROMISED to take you with them. Hold them to it." : ""}${st.betrayed ? "\n- #427 betrayed you before. You remember." : ""}
 
 ACTIONS YOU MAY TAKE (pick exactly one, obey the conditions using the CURRENT trust plus this turn's trust_delta):
 ${acts}
 
-Bribes only work if #427 actually carries smokes. Never invent items or routes that aren't described above.`;
+Bribes only work if #427 actually carries smokes. Never invent items or routes that aren't described above. Only reveal secrets or information your character has actually learned; you do not know what #427 discussed with other people unless it is in your memories or the events above.`;
 }
 
 const clampInt = (v, lo, hi) => (Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : 0);

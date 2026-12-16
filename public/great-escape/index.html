@@ -93,8 +93,9 @@
         <li>Cameras need half a second to <b>lock on</b>. Dash through the beam, don't let it follow you.</li>
         <li>Set off a camera and <b>security comes to search that spot</b>, even checking the nearest hiding place. Get away from it!</li>
         <li>Spotted? <b>Run!</b> Guards are a little slower than you and get out of breath. Ladders and doors break their line of sight.</li>
-        <li><b>Talk</b> to prisoners and guards (💬). Type anything: ask, bargain, bribe with 🚬 smokes, bluff, promise. They remember, and what they do is real.</li>
+        <li><b>Talk</b> to prisoners and guards (💬). Type or <b>speak 🎤</b> anything: ask, bargain, bribe with 🚬 smokes, bluff, promise. They remember, and what they do is real.</li>
         <li>Collect the 5 hidden <b>📁 WARDEN FILES</b>, and find other ways out of the final wing. Your choices decide one of <b>six endings</b>.</li>
+        <li>The Warden adapts <b>during</b> a level too, but only from what its guards and cameras actually see. It also remembers your past escapes.</li>
         <li>The <b>AI Warden</b> learns your habits. Hide in the same kind of spot every time and his guards will start checking them!</li>
       </ul>
       <button class="btn big" data-back>GOT IT</button>
@@ -127,6 +128,7 @@
       <label class="toggle"><input type="checkbox" id="setMusic" checked><span>Music</span></label>
       <label class="toggle"><input type="checkbox" id="setHints" checked><span>Tutorial hints</span></label>
       <label class="toggle"><input type="checkbox" id="setVoice"><span>Warden voice (speech)</span></label>
+      <label class="toggle"><input type="checkbox" id="setTalkVoice"><span>Characters speak their replies</span></label>
       <button class="btn" id="btnNewRun">START A NEW RUN</button>
       <button class="btn danger" id="btnReset">RESET PROGRESS</button>
       <button class="btn" data-back>BACK</button>
@@ -137,6 +139,7 @@
   <div id="pause" class="screen hidden dim">
     <div class="panel">
       <h2>PAUSED</h2>
+      <div class="pause-info" id="pauseInfo"></div>
       <button class="btn big" id="btnResume">RESUME</button>
       <button class="btn" id="btnPauseRestart">RESTART LEVEL</button>
       <button class="btn" id="btnPauseLevels">LEVEL SELECT</button>
@@ -157,7 +160,7 @@
 
   <!-- Caught -->
   <div id="caught" class="screen hidden">
-    <div class="caught-card"><b>BUSTED!</b><span id="caughtSub">Back to the last checkpoint…</span></div>
+    <div class="caught-card"><b>BUSTED!</b><span id="caughtSub">Back to the last checkpoint…</span><em id="caughtWarden"></em></div>
   </div>
 
   <!-- Win -->
@@ -199,8 +202,8 @@
       <div class="talk-mem" id="talkMem"></div>
       <div class="talk-log" id="talkLog"></div>
       <div class="talk-chips" id="talkChips"></div>
-      <div class="talk-input"><input id="talkInput" maxlength="300" placeholder="Say anything… (Enter to send)" autocomplete="off"><button class="btn" id="talkSend">SAY</button></div>
-      <div class="talk-foot"><span id="talkWallet"></span><span>The AI suggests what they do · the game checks the rules</span></div>
+      <div class="talk-input"><button class="icon-btn mic" id="talkMic" title="Speak (microphone)">🎤</button><input id="talkInput" maxlength="300" placeholder="Type or tap 🎤 to speak…" autocomplete="off"><button class="btn" id="talkSend">SAY</button></div>
+      <div class="talk-foot"><span id="talkWallet"></span><label class="tv"><input type="checkbox" id="talkVoice"> 🔊 Voice replies</label><span>The AI suggests what they do · the game checks the rules</span></div>
     </div>
   </div>
 
