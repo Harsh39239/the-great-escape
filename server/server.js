@@ -6,7 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { CHARACTERS, responseSchema, buildSystemPrompt, buildEpiloguePrompt } from "./characters.js";
-import { WARDEN_SYSTEM, planSchema, debriefSchema, buildPlanPrompt, buildDebriefPrompt, sanitizePlan, sanitizeDebrief } from "./warden.js";
+import { WARDEN_SYSTEM, planSchema, debriefSchema, epilogueSchema, buildPlanPrompt, buildDebriefPrompt, buildEpiloguePrompt as buildWardenEpilogue, sanitizePlan, sanitizeDebrief, sanitizeEpilogue } from "./warden.js";
+import { INMATES, talkSchema, buildTalkSystem, sanitizeTalk } from "./inmates.js";
+import { createHash } from "node:crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -23,7 +25,7 @@ function getClient() {
 
 // ---- Claude calls -------------------------------------------------------
 
-async function createMessage(params) {
+async function createMessage(params, opts) {
   const c = getClient();
   try {
     // Server-side fallback keeps the conversation going if a request is declined.
@@ -31,11 +33,11 @@ async function createMessage(params) {
       ...params,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-    });
+    }, opts);
   } catch (err) {
     if (err instanceof Anthropic.BadRequestError) {
       // Retry once without the fallback beta in case this account/platform doesn't support it.
-      return await c.beta.messages.create(params);
+      return await c.beta.messages.create(params, opts);
     }
     throw err;
   }
@@ -63,6 +65,7 @@ function classifyError(err) {
   // Missing credentials are raised by the SDK before any request is sent.
   if (/api.?key|auth/i.test(String(err?.message)))
     return { status: 401, kind: "auth", message: "The AI isn't connected: no Anthropic credentials found. Set ANTHROPIC_API_KEY and restart the server." };
+  if (err?.kind === "garbled") return { status: 502, kind: "garbled", message: err.message };
   return { status: 500, kind: "unknown", message: "Unexpected server error: " + (err?.message || err) };
 }
 
@@ -112,27 +115,79 @@ async function handleEpilogue(body) {
   return { status: 200, json: { text: textOf(response) } };
 }
 
-// The Great Escape's AI Warden: adapts guard tactics to the player and grades escapes.
+// ---- The Great Escape: structured calls with caching, de-duplication and a hard timeout ----
+
+const cache = new Map();       // key -> { at, value }
+const inflight = new Map();    // key -> Promise (identical requests share one API call)
+const CACHE_MS = 10 * 60_000;
+const keyOf = (o) => createHash("sha256").update(JSON.stringify(o)).digest("hex");
+
+// One structured-output call. The SDK retries once on overload/timeouts (maxRetries: 1).
+async function structured({ system, messages, schema, maxTokens = 6000, timeoutMs = 45_000 }) {
+  const response = await createMessage({
+    model: MODEL, max_tokens: maxTokens, system, messages,
+    output_config: { effort: EFFORT, format: { type: "json_schema", schema } },
+  }, { timeout: timeoutMs });
+  if (response.stop_reason === "refusal") return { refusal: true };
+  if (response.stop_reason === "max_tokens") throw Object.assign(new Error("The AI answer was cut off."), { kind: "garbled" });
+  try { return { data: JSON.parse(textOf(response)) }; } catch {
+    throw Object.assign(new Error("The AI answer came back garbled."), { kind: "garbled" });
+  }
+}
+async function cached(key, useCache, fn) {
+  const hit = useCache && cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return { ...hit.value, cached: true };
+  if (inflight.has(key)) return inflight.get(key);
+  const p = fn().then((v) => { if (useCache && v.data) { cache.set(key, { at: Date.now(), value: v }); if (cache.size > 200) cache.delete(cache.keys().next().value); } return v; })
+    .finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+// The Great Escape's AI Warden: plans guard tactics + events, grades escapes, and narrates the ending.
 async function handleWarden(body) {
-  const kind = body.kind === "debrief" ? "debrief" : "plan";
+  const kind = ["plan", "debrief", "epilogue"].includes(body.kind) ? body.kind : "plan";
   const p = body.payload || {};
   const hideKinds = Array.isArray(p.hideKinds) ? p.hideKinds.map(String).slice(0, 6) : [];
-  const prompt = kind === "plan"
-    ? buildPlanPrompt({ ...p, hideKinds, telemetry: p.telemetry || {} })
-    : buildDebriefPrompt(p);
-  const response = await createMessage({
-    model: MODEL,
-    max_tokens: 6000,
-    system: WARDEN_SYSTEM,
-    messages: [{ role: "user", content: prompt.slice(0, 8000) }],
-    output_config: { effort: EFFORT, format: { type: "json_schema", schema: kind === "plan" ? planSchema : debriefSchema } },
-  });
-  if (response.stop_reason === "refusal") return { status: 200, json: { refusal: true } };
-  let data;
-  try { data = JSON.parse(textOf(response)); } catch {
-    return { status: 502, json: { error: { kind: "garbled", message: "The Warden's orders came back garbled." } } };
-  }
-  return { status: 200, json: { data: kind === "plan" ? sanitizePlan(data, hideKinds) : sanitizeDebrief(data), model: MODEL } };
+  const prompt = kind === "plan" ? buildPlanPrompt({ ...p, hideKinds, telemetry: p.telemetry || {} })
+    : kind === "debrief" ? buildDebriefPrompt(p) : buildWardenEpilogue(p);
+  const schema = kind === "plan" ? planSchema : kind === "debrief" ? debriefSchema : epilogueSchema;
+  const out = await cached(keyOf({ kind, prompt }), true, () => structured({
+    system: WARDEN_SYSTEM, messages: [{ role: "user", content: prompt.slice(0, 9000) }], schema, maxTokens: 8000,
+  }));
+  if (out.refusal) return { status: 200, json: { refusal: true } };
+  const data = kind === "plan" ? sanitizePlan(out.data, hideKinds) : kind === "debrief" ? sanitizeDebrief(out.data) : sanitizeEpilogue(out.data);
+  return { status: 200, json: { data, model: MODEL, cached: !!out.cached } };
+}
+
+// Talk to a character. The client sends the conversation and the engine's view of the relationship;
+// the server keeps the persona, validates the proposed action, and returns it for the engine to check again.
+async function handleTalk(body) {
+  const id = String(body.character || "");
+  if (!INMATES[id]) return { status: 400, json: { error: { kind: "bad_request", message: "Unknown character" } } };
+  const message = String(body.message || "").trim().slice(0, 400);
+  if (!message) return { status: 400, json: { error: { kind: "bad_request", message: "Empty message" } } };
+  const st = body.state || {};
+  const state = {
+    trust: Math.max(-5, Math.min(5, Number(st.trust) || 0)), suspicion: Math.max(0, Math.min(5, Number(st.suspicion) || 0)),
+    memory: Array.isArray(st.memory) ? st.memory.map((m) => String(m).slice(0, 100)).slice(-8) : [],
+    items: Array.isArray(st.items) ? st.items.map((m) => String(m).slice(0, 30)).slice(0, 8) : [],
+    done: Array.isArray(st.done) ? st.done.map((m) => String(m).slice(0, 30)).slice(0, 8) : [],
+    smokes: Math.max(0, Math.min(20, Number(st.smokes) || 0)), level: Number(st.level) || 1,
+    profile: String(st.profile || "The New Arrival").slice(0, 40), promised: !!st.promised, betrayed: !!st.betrayed,
+  };
+  const msgs = (Array.isArray(body.history) ? body.history : [])
+    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 500) }));
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
+  // merge consecutive same-role turns so the conversation always alternates
+  const merged = [];
+  for (const m of msgs) { const last = merged[merged.length - 1]; if (last && last.role === m.role) last.content += "\n" + m.content; else merged.push({ ...m }); }
+  if (merged.length && merged[merged.length - 1].role === "user") merged.pop();
+  merged.push({ role: "user", content: message });
+  const out = await structured({ system: buildTalkSystem(id, state), messages: merged, schema: talkSchema(id), maxTokens: 3000, timeoutMs: 30_000 });
+  if (out.refusal) return { status: 200, json: { refusal: true } };
+  return { status: 200, json: { data: sanitizeTalk(id, out.data), model: MODEL } };
 }
 
 // Cheap credential check (the Models API costs nothing), cached for a minute.
@@ -187,11 +242,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/status") {
       return sendJson(res, 200, await handleStatus());
     }
-    if (req.method === "POST" && (url.pathname === "/api/chat" || url.pathname === "/api/epilogue" || url.pathname === "/api/warden")) {
+    if (req.method === "POST" && ["/api/chat", "/api/epilogue", "/api/warden", "/api/talk"].includes(url.pathname)) {
       let body;
       try { body = await readBody(req); } catch { return sendJson(res, 400, { error: { kind: "bad_request", message: "Invalid JSON" } }); }
       try {
-        const out = url.pathname === "/api/chat" ? await handleChat(body) : url.pathname === "/api/warden" ? await handleWarden(body) : await handleEpilogue(body);
+        const out = url.pathname === "/api/chat" ? await handleChat(body) : url.pathname === "/api/warden" ? await handleWarden(body) : url.pathname === "/api/talk" ? await handleTalk(body) : await handleEpilogue(body);
         return sendJson(res, out.status, out.json);
       } catch (err) {
         const e = classifyError(err);

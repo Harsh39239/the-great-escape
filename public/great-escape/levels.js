@@ -198,7 +198,7 @@ const LEVELS = [
     hides: [
       { x: 300, p: 'f2', k: 'locker' }, { x: 600, p: 'f2', k: 'plant' }, { x: 880, p: 'f2', k: 'crate' },
       { x: 1500, p: 'f2', k: 'locker' }, { x: 1820, p: 'f2', k: 'shadow' }, { x: 2050, p: 'f2', k: 'crate' },
-      { x: 1650, p: 'f1', k: 'locker' }, { x: 2200, p: 'f1', k: 'crate' }, { x: 2560, p: 'f1', k: 'plant' }, { x: 2900, p: 'f1', k: 'locker' }, { x: 3120, p: 'f1', k: 'crate' },
+      { x: 1650, p: 'f1', k: 'locker' }, { x: 2200, p: 'f1', k: 'crate' }, { x: 2560, p: 'f1', k: 'plant' }, { x: 2900, p: 'f1', k: 'locker' }, { x: 3120, p: 'f1', k: 'crate' }, { x: 3195, p: 'f1', k: 'shadow' },
       { x: 2250, p: 'f0', k: 'locker' }, { x: 2650, p: 'f0', k: 'crate' }, { x: 2880, p: 'f0', k: 'barrel' },
     ],
     levers: [],

@@ -23,6 +23,7 @@
       <div class="keys" id="hudKeys"></div>
       <div class="detect" id="hudDetect"><i class="eye"></i><div class="meter"><span id="detectFill"></span></div><b id="detectLabel">HIDDEN</b></div>
       <div class="goal hidden" id="goal"></div>
+      <div class="hud-run" id="hudRun"></div>
       <div class="hud-warden hidden" id="hudWarden"></div>
     </div>
     <div class="hud-right">
@@ -54,7 +55,8 @@
         <button class="btn big" id="btnPlay">PLAY</button>
         <button class="btn" id="btnLevels">LEVEL SELECT</button>
         <button class="btn" id="btnHow">HOW TO PLAY</button>
-        <button class="btn ai" id="btnWarden">🧠 MEET THE AI WARDEN</button>
+        <button class="btn ai" id="btnWarden">🧠 MEET YOUR WARDEN</button>
+        <button class="btn" id="btnCine">▶ WATCH THE OPENING</button>
         <button class="btn" id="btnSettings">SETTINGS</button>
       </div>
     </div>
@@ -91,6 +93,8 @@
         <li>Cameras need half a second to <b>lock on</b>. Dash through the beam, don't let it follow you.</li>
         <li>Set off a camera and <b>security comes to search that spot</b>, even checking the nearest hiding place. Get away from it!</li>
         <li>Spotted? <b>Run!</b> Guards are a little slower than you and get out of breath. Ladders and doors break their line of sight.</li>
+        <li><b>Talk</b> to prisoners and guards (💬). Type anything: ask, bargain, bribe with 🚬 smokes, bluff, promise. They remember, and what they do is real.</li>
+        <li>Collect the 5 hidden <b>📁 WARDEN FILES</b>, and find other ways out of the final wing. Your choices decide one of <b>six endings</b>.</li>
         <li>The <b>AI Warden</b> learns your habits. Hide in the same kind of spot every time and his guards will start checking them!</li>
       </ul>
       <button class="btn big" data-back>GOT IT</button>
@@ -100,15 +104,16 @@
   <!-- AI Warden explainer -->
   <div id="warden" class="screen hidden">
     <div class="panel wide warden-panel">
-      <h2>THE AI WARDEN</h2>
-      <p class="w-lead">The prison is run by an AI. <b>Claude</b> watches how you play and adapts the guards to beat you.</p>
+      <h2>MEET YOUR WARDEN</h2>
+      <p class="w-lead">The prison is run by an AI. <b>Claude</b> studies how you play, then rewrites the guards' orders and stages events to beat you. Here is exactly what it has learned, and what it is doing about it.</p>
+      <div class="dash" id="wardenDash"></div>
       <div class="w-steps">
         <div><b>1 · It watches</b><span>Every hiding spot you use, how patiently you wait, whether you tail guards, and what catches you.</span></div>
         <div><b>2 · It plans</b><span>Before each level Claude reads that file and sets the guards' orders: speed, reflexes, glancing back, and which hiding spots to search.</span></div>
         <div><b>3 · It talks</b><span>Guards' radio chatter and the Warden's briefings are written live for you.</span></div>
         <div><b>4 · It judges</b><span>After each escape the Warden grades your run and gives you a tip.</span></div>
       </div>
-      <div class="w-file" id="wardenFile"></div>
+      <details class="w-raw"><summary>Raw file: the numbers the AI reads</summary><div class="w-file" id="wardenFile"></div></details>
       <button class="btn danger" id="btnForget">WIPE MY FILE</button>
       <button class="btn" data-back>BACK</button>
     </div>
@@ -121,6 +126,8 @@
       <label class="toggle"><input type="checkbox" id="setSfx" checked><span>Sound effects</span></label>
       <label class="toggle"><input type="checkbox" id="setMusic" checked><span>Music</span></label>
       <label class="toggle"><input type="checkbox" id="setHints" checked><span>Tutorial hints</span></label>
+      <label class="toggle"><input type="checkbox" id="setVoice"><span>Warden voice (speech)</span></label>
+      <button class="btn" id="btnNewRun">START A NEW RUN</button>
       <button class="btn danger" id="btnReset">RESET PROGRESS</button>
       <button class="btn" data-back>BACK</button>
     </div>
@@ -177,11 +184,60 @@
     <div class="panel puzzle" id="modalBody"></div>
   </div>
 
+  <!-- Conversation -->
+  <div id="talk" class="screen hidden dim">
+    <div class="panel talk">
+      <div class="talk-head">
+        <div><div class="talk-name" id="talkName"></div><div class="talk-role" id="talkRole"></div></div>
+        <div class="talk-src" id="talkSrc"></div>
+        <button class="icon-btn" id="talkClose" title="Leave (Esc)">✕</button>
+      </div>
+      <div class="talk-meters">
+        <div><span>TRUST <b id="talkTrustN">0</b></span><div class="meter t"><i id="talkTrust"></i></div></div>
+        <div><span>SUSPICION <b id="talkSusN">0</b></span><div class="meter s"><i id="talkSus"></i></div></div>
+      </div>
+      <div class="talk-mem" id="talkMem"></div>
+      <div class="talk-log" id="talkLog"></div>
+      <div class="talk-chips" id="talkChips"></div>
+      <div class="talk-input"><input id="talkInput" maxlength="300" placeholder="Say anything… (Enter to send)" autocomplete="off"><button class="btn" id="talkSend">SAY</button></div>
+      <div class="talk-foot"><span id="talkWallet"></span><span>The AI suggests what they do · the game checks the rules</span></div>
+    </div>
+  </div>
+
+  <!-- Ending + run report -->
+  <div id="ending" class="screen hidden dim">
+    <div class="panel wide ending">
+      <div class="end-icon" id="endIcon"></div>
+      <div class="end-name" id="endName"></div>
+      <div class="end-desc" id="endDesc"></div>
+      <div class="end-also" id="endAlso"></div>
+      <div class="ai-card" id="endEpi"></div>
+      <h4>FINAL REPORT</h4>
+      <div class="end-stats" id="endStats"></div>
+      <h4>HOW THE WARDEN ADAPTED</h4>
+      <div class="end-warden" id="endWarden"></div>
+      <h4>ACHIEVEMENTS</h4>
+      <div class="end-ach" id="endAch"></div>
+      <div class="end-count" id="endCount"></div>
+      <button class="btn big hidden" id="btnEndRetry">TRY THE FINAL WING AGAIN</button>
+      <button class="btn" id="btnEndNew">NEW RUN</button>
+    </div>
+  </div>
+
+  <!-- Opening cinematic -->
+  <div id="cine" class="screen hidden">
+    <div class="cine-scan"></div>
+    <div class="cine-eye"><i></i></div>
+    <div class="cine-lines" id="cineLines"></div>
+    <div class="cine-skip">Tap or press SPACE to skip</div>
+  </div>
+
   <div id="fade"></div>
 
   <script src="audio.js"></script>
   <script src="levels.js"></script>
   <script src="ai.js"></script>
+  <script src="story.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

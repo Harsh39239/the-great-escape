@@ -28,9 +28,9 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // ───────── progress & settings ─────────
 const SAVE_KEY = 'great-escape-v1';
-let prog = { unlocked: 1, stars: [], times: [], sfx: true, music: true, hints: true };
+let prog = { unlocked: 1, stars: [], times: [], sfx: true, music: true, hints: true, voice: true };
 try { Object.assign(prog, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* fresh start */ }
-prog.tele = Object.assign(newTelemetry(), prog.tele || {});
+prog.tele = fixTelemetry(Object.assign(newTelemetry(), prog.tele || {}));
 function saveProg() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(prog)); } catch (e) { /* storage full or blocked */ } }
 Audio.sfxOn = prog.sfx; Audio.musicOn = prog.music;
 
@@ -52,7 +52,8 @@ function startLevel(i, demo = false) {
     P: null, guards: [], cams: [], cp: null, cpIndex: -1, parts: [], lamps: [], tip: null, target: null,
   };
   S.diff = DIFF[i] || DIFF[DIFF.length - 1];
-  S.plan = null; S.tac = { ...NEUTRAL_TACTICS }; S.idleT = 6;
+  S.plan = null; S.tac = { ...NEUTRAL_TACTICS }; S.idleT = 6; S.route = null; S.seed = (Math.random() * 4294967296) >>> 0;
+  if (!demo) Story.onLevelStart(i);
   buildStatic(L);
   S.cp = { x: L.start.x, p: L.start.p, world: clone(S.world) };
   resetActors();
@@ -73,16 +74,37 @@ function wardenTactics(t, i) {
   for (const k of ['guard_speed', 'vision', 'reaction', 'camera_speed']) out[k] = 1 + ((t[k] ?? 1) - 1) * w;
   out.lookback = i >= 2 && !!t.lookback;
   out.inspect_hide_kind = i >= 2 ? t.inspect_hide_kind || 'none' : 'none';
+  out.patrol_shift = i >= 2 ? t.patrol_shift || 'none' : 'none';
+  out.unpredictable = i >= 1 && !!t.unpredictable;
+  out.extra_security = i >= 2 ? t.extra_security || 'none' : 'none';
+  // Hard limit, whatever the AI asks for: a level can only stack so many counter-measures.
+  const budget = [0, 2, 4, 5, 5][i] ?? 5;
+  const counters = [
+    ['inspect_hide_kind', (o) => o.inspect_hide_kind !== 'none', (o) => (o.inspect_hide_kind = 'none')],
+    ['lookback', (o) => o.lookback, (o) => (o.lookback = false)],
+    ['unpredictable', (o) => o.unpredictable, (o) => (o.unpredictable = false)],
+    ['guard_speed', (o) => o.guard_speed > 1.05, (o) => (o.guard_speed = 1)],
+    ['reaction', (o) => o.reaction > 1.08, (o) => (o.reaction = 1)],
+    ['patrol_shift', (o) => o.patrol_shift !== 'none', (o) => (o.patrol_shift = 'none')],
+    ['camera_speed', (o) => o.camera_speed > 1.08, (o) => (o.camera_speed = 1)],
+    ['vision', (o) => o.vision > 1.02, (o) => (o.vision = 1)],
+    ['extra_security', (o) => o.extra_security !== 'none', (o) => (o.extra_security = 'none')],
+  ];
+  let used = 0;
+  for (const [, on, off] of counters) if (on(out)) { if (used < budget) used++; else off(out); }
   return out;
 }
 function applyPlan(plan) {
+  if (mode === 'intro' && plan.warden_briefing) speak(plan.warden_briefing);
   S.plan = plan; S.tac = wardenTactics(plan.tactics, S.i);
   AI.lastPlan = plan;
+  for (const g of S.guards) { if (!g.d.responder) { g.d = S.L.guards[g.k] || g.d; wardenPatrol(g); } }
+  Story.onPlan(plan);
   renderOrders();
   hudCache.warden = null;
   if (mode === 'play') { toast('📡 New orders from the Warden', 'key'); Audio.camera(); }
 }
-const guardSpeed = (g) => (g.d.speed || 60) * Math.min(1.45, S.diff.speed * S.tac.guard_speed);
+const guardSpeed = (g) => (g.d.speed || 60) * Math.min(1.45, S.diff.speed * S.tac.guard_speed * (S.mods ? S.mods.speed : 1));
 const coneLen = () => CONE * S.diff.vision * S.tac.vision * (S.alarm > 0 ? 1.15 : 1);
 function radioLine(kind) {
   const mine = S.plan && S.plan.radio && S.plan.radio[kind];
@@ -107,12 +129,23 @@ function resetActors() {
   });
   S.alarm = 0; S.grace = 1.5; Audio.alarm(false);
   for (const d of S.doors) d.anim = isOpen(d) ? 1 : 0;
+  for (const g of S.guards) wardenPatrol(g);
+  if (!S.demo) Story.onReset();
+}
+// The Warden can reshape patrols (within safe bounds): lengthen them a little, or send guards the other way.
+function wardenPatrol(g) {
+  const t = S.tac || {}, d = g.d;
+  if (d.sleep || d.turn || d.x1 === undefined || d.responder) return;
+  const nd = { ...d };
+  if (t.patrol_shift === 'extend') { const [a, z] = zoneBounds(d.p, d.x, 0); nd.x1 = Math.max(a + 40, d.x1 - 40); nd.x2 = Math.min(z - 40, d.x2 + 40); }
+  g.d = nd;
+  if (t.patrol_shift === 'reverse' && g.state === 'patrol' && !g.reversed) { g.dir = -(d.dir || 1); g.face = g.dir; g.reversed = true; }
 }
 
 // ───────── world helpers ─────────
 const plat = (id) => S.L.plats[id];
 const isOpen = (d) => S.world.opened.includes(d.id);
-const camOff = (c) => S.world.camsOff.includes(c.id);
+const camOff = (c) => S.world.camsOff.includes(c.id) || !!(S.ev && S.ev.camsDown > 0);
 function ceilingAt(p, x) {
   const L = S.L, y0 = L.plats[p].y; let best = TOP;
   for (const id in L.plats) {
@@ -235,6 +268,7 @@ function candidates() {
     else if (d.lock === 'power') label = 'NO POWER';
     const dd = Math.abs(d.x - x); if (dd < 46) out.push({ d: dd, x: d.x, label, door: d, act: () => useDoor(d) });
   }
+  if (!S.demo) Story.addCandidates(out, add);
   out.sort((a, b) => a.d - b.d);
   return out;
 }
@@ -306,6 +340,7 @@ function autoTriggers() {
   L.items.forEach((it, k) => {
     if (it.t !== 'note' && !w.taken.includes(k) && it.p === P.p && Math.abs(it.x - P.x) < 26 && clearBetween(P.p, P.x, it.x)) take(it, k);
   });
+  Story.autoPickup();
   L.checkpoints.forEach((c, k) => { if (k > S.cpIndex && c.p === P.p && Math.abs(c.x - P.x) < 30) touchCheckpoint(k); });
   const e = L.exit;
   if (e.p === P.p && Math.abs(e.x - P.x) < 26 && clearBetween(P.p, P.x, e.x)) winLevel();
@@ -321,12 +356,26 @@ function guardSees(g) {
 }
 function bubble(g, b) { g.bubble = b; g.bubbleT = 1.6; }
 // Some guards glance over their shoulder partway along a patrol leg (more in later levels).
+// Repeatable per guard, patrol leg and spot: random-looking, but fixed once a leg begins.
+function legRoll(g, salt) { let h = (S.seed ^ (g.k * 2654435761) ^ ((g.leg || 0) * 40503) ^ (salt * 2246822519)) >>> 0; h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function planLookback(g) {
   const d = g.d;
   g.lookAt = null; g.checked = [];
   if (d.sleep || d.turn || d.x1 === undefined) return;
   const chance = Math.min(0.85, S.diff.look + (S.tac.lookback ? 0.35 : 0));
   if (Math.random() < chance) g.lookAt = lerp(d.x1, d.x2, 0.3 + Math.random() * 0.4);
+  planInspection(g);
+}
+// The Warden's orders: search the player's favourite kind of hiding spot. Chosen when a patrol leg STARTS,
+// only for spots well ahead, and marked with a flashlight icon, so the player always gets several seconds' warning.
+function planInspection(g) {
+  g.inspectNext = null;
+  const K = S.tac && S.tac.inspect_hide_kind, d = g.d;
+  if (!K || K === 'none' || S.i < 2 || d.x1 === undefined) return;
+  const tx = g.dir > 0 ? d.x2 : d.x1;
+  // never the spot the prisoner is already in: that would be a no-win trap
+  const cands = S.L.hides.filter((h) => h !== (S.P && S.P.hidden) && h.p === g.p && h.k === K && (h.x - g.x) * g.dir >= 120 && (tx - h.x) * g.dir >= -30 && clearBetween(g.p, g.x, h.x));
+  for (const h of cands) if (legRoll(g, S.L.hides.indexOf(h)) < 0.45) { g.inspectNext = h; say(g, 'inspect'); break; }
 }
 function moveGuard(g, tx, speed, dt) {
   const dx = tx - g.x;
@@ -355,7 +404,7 @@ function updateGuard(g, dt) {
   if (g.state === 'sleep') return;
   const P = S.P, d = g.d, spd = guardSpeed(g), len = coneLen();
   const sees = guardSees(g), dist = Math.abs(P.x - g.x);
-  const react = S.diff.react * S.tac.reaction;
+  const react = S.diff.react * S.tac.reaction * (S.mods ? S.mods.react : 1);
   if (sees) { g.last = P.x; g.meter = Math.min(1.25, g.meter + dt * react * (1.5 + 2.6 * (1 - dist / len))); }
   else if (g.state !== 'chase') g.meter = Math.max(0, g.meter - dt * 0.4);
 
@@ -382,18 +431,10 @@ function updateGuard(g, dt) {
       // the Warden's orders: search hiding spots of the player's favourite kind
       const K = S.tac.inspect_hide_kind;
       if (K && K !== 'none' && S.i >= 2) {
-        for (const h of S.L.hides) {
-          if (h.p !== g.p || h.k !== K || g.checked.includes(h)) continue;
-          const ahead = (h.x - g.x) * g.dir;
-          if (ahead >= 0 && ahead < 190) {          // decide early so the player hears it coming
-            g.checked.push(h);
-            if (Math.random() < 0.4) { g.inspectNext = h; say(g, 'inspect'); }
-          }
-        }
         const h = g.inspectNext;
         if (h && Math.abs(h.x - g.x) < 6) { g.inspectNext = null; g.state = 'inspect'; g.t = 1.4; g.inspecting = h; g.moving = false; bubble(g, '?'); break; }
       }
-      if (moveGuard(g, tx, spd, dt)) { g.state = 'pause'; g.t = d.wait; g.dir = tx === d.x2 ? 1 : -1; g.moving = false; }
+      if (moveGuard(g, tx, spd, dt)) { g.state = 'pause'; g.t = d.wait * (g.waitK || 1); g.leg = (g.leg || 0) + 1; g.waitK = S.tac.unpredictable ? 0.8 + legRoll(g, 99) * 0.7 : 1; g.dir = tx === d.x2 ? 1 : -1; g.moving = false; }
       break;
     }
     case 'prelook':
@@ -448,6 +489,8 @@ function updateGuard(g, dt) {
       g.t -= dt; g.flip -= dt;
       if (g.flip <= 0) { g.dir = -g.dir; g.flip = 0.9; }
       if (g.t <= 0) {
+        if (!g.d.responder && !g.distracted) prog.tele.closeCalls++;
+        g.distracted = false;
         g.meter = 0; g.sawHide = false; g.counted = false;
         const h = g.d.responder && !g.didCheck ? nearestHideTo(g.p, g.x, 160) : null;
         if (h) { g.didCheck = true; g.state = 'checkhide'; g.tx = h.x; g.inspectNext = h; bubble(g, '?'); }
@@ -516,8 +559,9 @@ function updateCam(c, dt) {
   if (c.hold > 0) c.hold -= dt;
   else {
     c.ang += c.dir * c.speed * Math.min(1.6, S.diff.cam * S.tac.camera_speed) * dt;
-    if (c.ang >= c.a2) { c.ang = c.a2; c.dir = -1; c.hold = c.pause; }
-    else if (c.ang <= c.a1) { c.ang = c.a1; c.dir = 1; c.hold = c.pause; }
+    const hold = c.pause * (S.tac.extra_security === 'erratic_cameras' ? 0.5 + Math.random() * 1.1 : 1);
+    if (c.ang >= c.a2) { c.ang = c.a2; c.dir = -1; c.hold = hold; }
+    else if (c.ang <= c.a1) { c.ang = c.a1; c.dir = 1; c.hold = hold; }
   }
   if (camSees(c)) {
     c.expose += dt;
@@ -541,14 +585,17 @@ function triggerAlarm(c) {
 
 // Security response: an officer comes through the nearest doorway on that floor, searches where the
 // camera saw you, checks the closest hiding spot, then goes back the way he came.
-function dispatchResponder(p, spot) {
+function dispatchResponder(p, spot, nearEntry) {
   if (S.guards.some((g) => g.d.responder && !g.gone)) { const r = S.guards.find((g) => g.d.responder); if (r.state !== 'chase') { r.state = 'investigate'; r.tx = spot; } return; }
   const [a, z] = zoneBounds(p, spot, 10);
   // enter from the far end of this room (more time to hide), but never from more than ~650px away
-  const fromRight = Math.abs(z - spot) >= Math.abs(spot - a);
+  let fromRight = Math.abs(z - spot) >= Math.abs(spot - a);
+  if (nearEntry) fromRight = !fromRight;   // inspections walk in through the closest door
   let x = fromRight ? Math.min(z - 4, spot + 650) : Math.max(a + 4, spot - 650);
   if (Math.abs(x - spot) < 160) x = fromRight ? Math.max(a + 4, spot - 650) : Math.min(z - 4, spot + 650);
-  const d = { p, x, x1: x, x2: x, speed: 66, responder: true, spot };
+  // never walk in right next to the prisoner
+  if (S.P && S.P.p === p && Math.abs(x - S.P.x) < 260) { const alt = fromRight ? Math.max(a + 4, spot - 650) : Math.min(z - 4, spot + 650); if (Math.abs(alt - S.P.x) > Math.abs(x - S.P.x)) x = alt; }
+  const d = { p, x, x1: x, x2: x, speed: S.tac.extra_security === 'faster_response' ? 78 : 66, responder: true, spot };
   const g = {
     d, k: 2 + S.guards.length, p, x, dir: Math.sign(spot - x) || 1, face: Math.sign(spot - x) || 1, state: 'investigate', t: 0,
     meter: 0.35, sawHide: false, counted: false, tx: spot, last: spot, walkT: 0, stepT: 0, bubble: null, bubbleT: 0, flip: 0,
@@ -572,6 +619,7 @@ function caught(g, why) {
   saveProg();
   if (g && !g.counted) S.detections++;
   Audio.alarm(false); Audio.caught(); S.shake = 0.5; flash();
+  if (Story.onCaught()) { $('caughtSub').textContent = 'The Warden saw it coming…'; show('caught'); return; }
   $('caughtSub').textContent = why === 'inspected' ? 'The Warden knew where you\'d hide…' : S.cpIndex >= 0 ? 'Back to the last checkpoint…' : 'Back to the start…';
   show('caught');
   setTimeout(() => {
@@ -592,6 +640,10 @@ function winLevel() {
   prog.times[i] = prog.times[i] ? Math.min(prog.times[i], S.time) : S.time;
   prog.unlocked = Math.max(prog.unlocked, Math.min(LEVELS.length, i + 2));
   prog.tele.levels.push({ level: i + 1, seconds: Math.round(S.time), detections: d, caught: S.caughts, stars });
+  Story.run.levels[i + 1] = { seconds: Math.round(S.time), detections: d, caught: S.caughts, alarms: S.alarmsHere || 0, countered: !!(S.plan && S.plan.habits && S.plan.habits.length) };
+  if (d === 0) unlockAch('ghost');
+  const route = S.route || 'gate';
+  if (i === LEVELS.length - 1) S.endings = finishRun(route);
   prog.tele.levels = prog.tele.levels.slice(-10);
   saveProg();
   AI.invalidate();
@@ -603,7 +655,8 @@ function winLevel() {
   [...$('winStars').children].forEach((el, k) => { el.className = ''; void el.offsetWidth; if (k < stars) el.className = 'on'; });
   $('winNote').textContent = stars === 3 ? 'Ghost! Nobody saw a thing.' : stars === 2 ? 'Spotted a couple of times. Not bad!' : 'Messy… but you made it out!';
   if (last) $('winNote').textContent += ' The whole prison is behind you.';
-  $('btnNext').textContent = last ? 'MAIN MENU' : 'NEXT LEVEL';
+  $('btnNext').textContent = last ? 'SEE YOUR ENDING' : 'NEXT LEVEL';
+  if (last) $('winNote').textContent = `Escaped via the ${ROUTE_NAMES[route]}. ` + $('winNote').textContent;
   setTimeout(() => show('win'), 500);
 }
 const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -623,6 +676,8 @@ function update(dt) {
   for (const g of S.guards) { updateGuard(g, dt); if (mode !== 'play') return; }
   if (S.guards.some((g) => g.gone)) S.guards = S.guards.filter((g) => !g.gone);
   for (const c of S.cams) updateCam(c, dt);
+  Story.tick(dt);
+  if (S.P.moving) prog.tele.floors[S.P.p] = (prog.tele.floors[S.P.p] || 0) + dt;
   if (S.alarm > 0) { S.alarm -= dt; if (S.alarm <= 0) { Audio.alarm(false); toast('Alarm cleared', ''); } }
   Audio.tense = S.alarm > 0 || S.guards.some((g) => g.state === 'chase') ? 1 : 0;
   idleChatter(dt);
@@ -1378,6 +1433,7 @@ function render() {
   for (const lv of L.levers) drawLever(ctx, lv);
   for (const f of L.fuses) drawFuse(ctx, f);
   drawItems(ctx);
+  if (!S.demo) Story.drawWorld(ctx);
   for (const h of L.hides) drawHide(ctx, h, P && P.hidden === h);
   for (const d of S.doors) drawDoor(ctx, d);
   for (const cm of S.cams) drawCamBody(ctx, cm);
@@ -1398,8 +1454,9 @@ function render() {
   // lighting
   lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.globalCompositeOperation = 'source-over';
   lctx.clearRect(0, 0, lcv.width, lcv.height);
-  const dark = S.alarm > 0 ? 0.5 + 0.12 * Math.sin(gameTime * 9) : 0.56 + S.i * 0.025;
-  lctx.fillStyle = S.alarm > 0 ? `rgba(40,4,6,${dark})` : `rgba(6,9,16,${dark})`; lctx.fillRect(0, 0, lcv.width, lcv.height);
+  const lock = S.ev && S.ev.lockdown > 0;
+  const dark = S.alarm > 0 || lock ? 0.5 + 0.12 * Math.sin(gameTime * 9) : 0.56 + S.i * 0.025;
+  lctx.fillStyle = S.alarm > 0 || lock ? `rgba(40,4,6,${dark})` : `rgba(6,9,16,${dark})`; lctx.fillRect(0, 0, lcv.width, lcv.height);
   lctx.setTransform(...T); lctx.globalCompositeOperation = 'destination-out';
   for (const lp of S.lamps) {
     let k = 1;
@@ -1437,6 +1494,7 @@ function render() {
   }
   for (const g of S.guards) drawRadio(ctx, g);
   drawGoalArrow(ctx);
+  if (!S.demo) Story.drawFileHint(ctx);
   // target marker
   if (!S.demo && mode === 'play' && S.target && !P.hidden) {
     const tg = S.target, ty = P.y - 120 + Math.sin(gameTime * 6) * 3;
@@ -1461,6 +1519,8 @@ function updateHUD() {
     if (!h) h = `<div class="k" style="width:auto;padding:0 10px;font-size:11px;font-weight:900;color:#5a636d;letter-spacing:.08em">NO KEYS</div>`;
     $('hudKeys').innerHTML = h;
   }
+  const inv = Story.hud();
+  if (hudCache.run !== inv) { hudCache.run = inv; $('hudRun').innerHTML = inv; }
   // detection
   let st = 'safe', label = 'UNSEEN', fill = 0;
   const chase = S.guards.some((g) => g.state === 'chase');
@@ -1626,7 +1686,7 @@ function openFuse(f) {
 
 // ───────── screens ─────────
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const SCREENS = ['menu', 'levels', 'how', 'settings', 'warden', 'pause', 'intro', 'caught', 'win', 'modal'];
+const SCREENS = ['menu', 'levels', 'how', 'settings', 'warden', 'pause', 'intro', 'caught', 'win', 'modal', 'talk', 'ending', 'cine'];
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function only(id) { SCREENS.forEach((s) => (s === id ? show(s) : hide(s))); }
@@ -1665,7 +1725,7 @@ function renderLevelGrid() {
 function syncSoundButtons() {
   const on = prog.sfx || prog.music;
   ['btnSound', 'btnSoundMenu'].forEach((id) => $(id).classList.toggle('off', !on));
-  $('setSfx').checked = prog.sfx; $('setMusic').checked = prog.music; $('setHints').checked = prog.hints;
+  $('setSfx').checked = prog.sfx; $('setMusic').checked = prog.music; $('setHints').checked = prog.hints; $('setVoice').checked = !!prog.voice;
 }
 function toggleSound() {
   Audio.init();
@@ -1674,10 +1734,18 @@ function toggleSound() {
 }
 
 // buttons
-$('btnPlay').onclick = () => { Audio.init(); Audio.click(); const i = Math.min(prog.unlocked, LEVELS.length) - 1; playLevel(prog.stars[i] && i < LEVELS.length - 1 ? i + 1 : i); };
+$('btnPlay').onclick = () => { Audio.init(); Audio.click(); const i = Math.min(prog.unlocked, LEVELS.length) - 1; const go = () => playLevel(prog.stars[i] && i < LEVELS.length - 1 ? i + 1 : i); if (!prog.seenCine) playCinematic(go); else go(); };
+$('btnCine').onclick = () => { Audio.init(); Audio.click(); playCinematic(() => goMenu()); };
+$('cine').onclick = endCinematic;
+$('talkSend').onclick = () => sendTalk($('talkInput').value);
+$('talkClose').onclick = closeTalk;
+$('btnEndNew').onclick = () => { Audio.click(); const victory = $('btnEndRetry').classList.contains('hidden') === false; hide('ending'); if (!victory) prog.run = newRun(); saveProg(); goMenu(); };
+$('btnEndRetry').onclick = () => { Audio.click(); hide('ending'); playLevel(LEVELS.length - 1); };
+$('btnNewRun').onclick = () => { if (confirm('Start a new escape run? Your items, friendships and files from this run are cleared (stars stay).')) { prog.run = newRun(); saveProg(); toast('New run started', ''); } };
+$('setVoice').onchange = (e) => { prog.voice = e.target.checked; saveProg(); };
 $('btnLevels').onclick = () => { Audio.init(); Audio.click(); screenBack = mode === 'pause' ? 'pause' : 'menu'; renderLevelGrid(); only('levels'); };
 $('btnWarden').onclick = () => { Audio.init(); Audio.click(); screenBack = 'menu'; renderWardenFile(); only('warden'); };
-$('btnForget').onclick = () => { prog.tele = newTelemetry(); saveProg(); AI.invalidate(); AI.plans = {}; renderWardenFile(); toast('Your file has been shredded', ''); };
+$('btnForget').onclick = () => { prog.tele = newTelemetry(); prog.wardenLog = []; AI.lastPlan = null; saveProg(); AI.invalidate(); AI.plans = {}; renderWardenFile(); toast('Your file has been shredded', ''); };
 $('aiBadge').onclick = () => $('btnWarden').onclick();
 $('btnHow').onclick = () => { Audio.init(); Audio.click(); screenBack = 'menu'; only('how'); };
 $('btnSettings').onclick = () => { Audio.init(); Audio.click(); screenBack = 'menu'; syncSoundButtons(); only('settings'); };
@@ -1686,14 +1754,14 @@ $('btnSoundMenu').onclick = toggleSound; $('btnSound').onclick = toggleSound;
 $('setSfx').onchange = (e) => { prog.sfx = e.target.checked; Audio.setSfx(prog.sfx); saveProg(); syncSoundButtons(); };
 $('setMusic').onchange = (e) => { prog.music = e.target.checked; Audio.setMusic(prog.music); saveProg(); syncSoundButtons(); };
 $('setHints').onchange = (e) => { prog.hints = e.target.checked; saveProg(); };
-$('btnReset').onclick = () => { if (confirm('Reset all level progress and stars?')) { prog.unlocked = 1; prog.stars = []; prog.times = []; saveProg(); toast('Progress reset', ''); } };
+$('btnReset').onclick = () => { if (confirm('Reset all level progress and stars?')) { prog.unlocked = 1; prog.stars = []; prog.times = []; prog.run = newRun(); saveProg(); toast('Progress reset', ''); } };
 $('btnPause').onclick = () => (mode === 'pause' ? resumeGame() : pauseGame());
 $('btnRestart').onclick = restartLevel;
 $('btnResume').onclick = resumeGame;
 $('btnPauseRestart').onclick = restartLevel;
 $('btnPauseLevels').onclick = () => { hide('pause'); setPlayUI(false); screenBack = 'menu'; mode = 'menu'; Audio.alarm(false); renderLevelGrid(); only('levels'); startLevel(1, true); };
 $('btnPauseMenu').onclick = () => { hide('pause'); goMenu(); };
-$('btnNext').onclick = () => { Audio.click(); hide('win'); if (S.i >= LEVELS.length - 1) goMenu(); else playLevel(S.i + 1); };
+$('btnNext').onclick = () => { Audio.click(); hide('win'); if (S.i >= LEVELS.length - 1) showEnding(S.endings[0], S.endings, S.route || 'gate'); else playLevel(S.i + 1); };
 $('btnReplay').onclick = () => { Audio.click(); hide('win'); playLevel(S.i); };
 $('btnWinMenu').onclick = () => { Audio.click(); hide('win'); goMenu(); };
 $('intro').onclick = endIntro;
@@ -1712,6 +1780,9 @@ function tacticTags(t) {
   if (t.vision > 1.02) tags.push('🔭 Longer flashlights');
   if (t.camera_speed > 1.05) tags.push('📹 Faster cameras');
   if (t.lookback) tags.push('👀 Glancing back');
+  if (t.unpredictable) tags.push('🎲 Irregular pauses');
+  if (t.patrol_shift === 'extend') tags.push('↔️ Longer patrols'); else if (t.patrol_shift === 'reverse') tags.push('🔄 Reversed patrols');
+  if (t.extra_security === 'faster_response') tags.push('🚓 Faster response teams'); else if (t.extra_security === 'erratic_cameras') tags.push('📹 Erratic cameras'); else if (t.extra_security === 'sharper_night_shift') tags.push('☕ Sharper night shift');
   if (!tags.length) tags.push('Standard tactics');
   return tags;
 }
@@ -1722,7 +1793,8 @@ function renderOrders() {
   const p = S.plan;
   el.innerHTML = `<div class="o-head"><span>📡 THE WARDEN'S ORDERS</span><span class="o-src">${srcLabel(p)}</span></div>
     <div class="o-brief">"${esc(p.warden_briefing)}"</div>
-    <div class="o-tags"><span>👤 ${esc(p.player_profile)}</span>${S.i < 2 ? '<span>📚 Still studying you: full orders from Level 3</span>' : ''}${tacticTags(S.tac).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`;
+    ${p.habits && p.habits[0] ? `<div class="o-habit"><b>HABIT DETECTED:</b> ${esc(p.habits[0].habit)} → <b>RESPONSE:</b> ${esc(p.habits[0].response)}</div>` : ''}
+    <div class="o-tags"><span>👤 ${esc(p.player_profile)}${p.nickname ? ' · “' + esc(p.nickname) + '”' : ''}</span>${(p.events || []).length && S.i >= 0 ? `<span>🎬 Something is planned tonight…</span>` : ''}${S.i < 2 ? '<span>📚 Still studying you: full orders from Level 3</span>' : ''}${tacticTags(S.tac).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`;
 }
 function loadDebrief(i, stats) {
   const el = $('winAI');
@@ -1734,7 +1806,45 @@ function loadDebrief(i, stats) {
       <div class="a-report">${esc(r.report)}</div><div class="a-tip">💡 ${esc(r.tip)}</div>`;
   });
 }
+const PROFILE_DESC = {
+  'The New Arrival': 'Not enough data yet. The Warden is watching your first moves.',
+  'The Silent Strategist': 'Patient and careful. Waits for the right moment.',
+  'The Speed Demon': 'Always moving. Fast, but takes risks near flashlights.',
+  'The Shadow Master': 'Lives in hiding spots, rarely seen.',
+  'The Master Deceiver': 'Talks, bribes and bluffs past problems.',
+  'The Reckless Prisoner': 'Gets spotted often and runs for it.',
+};
+function renderDash() {
+  const log = prog.wardenLog || [], p = AI.lastPlan || (log.length ? { ...log[log.length - 1], player_profile: log[log.length - 1].profile } : null);
+  const now = log[log.length - 1], before = log.length > 1 ? log[log.length - 2] : null;
+  const live = AI.online;
+  const t = now ? now.tactics : NEUTRAL_TACTICS, sec = securityLevel(t);
+  const row = (label, a, b) => `<tr><td>${label}</td><td>${a}</td><td class="${a === b ? '' : 'chg'}">${b}</td></tr>`;
+  const fmt = (v) => (typeof v === 'number' ? '×' + v.toFixed(2) : v === true ? 'yes' : v === false ? 'no' : String(v).replace('_', ' '));
+  const keys = [['Patrol speed', 'guard_speed'], ['Reflexes', 'reaction'], ['Flashlight range', 'vision'], ['Camera speed', 'camera_speed'], ['Searching', 'inspect_hide_kind'], ['Glance back', 'lookback'], ['Irregular pauses', 'unpredictable'], ['Patrol routes', 'patrol_shift'], ['Extra security', 'extra_security']];
+  const run = Story.run;
+  const rel = Object.keys(CHARS).map((k) => { const n = run.npc[k]; return `<div class="rel"><b>${CHARS[k].name}</b><span>${n ? `trust ${n.trust > 0 ? '+' : ''}${n.trust} · suspicion ${n.suspicion}${run.promises[k] ? ' · promised' : ''}${n.betrayed ? ' · betrayed' : ''}` : 'not met yet'}</span></div>`; }).join('');
+  $('wardenDash').innerHTML = `
+    <div class="d-top">
+      <div class="d-card d-status ${live ? 'on' : 'off'}"><span>AI STATUS</span><b>${live ? 'LIVE AI' : 'BUILT-IN'}</b><i>${live ? esc(AI.model) : 'Claude offline: rule-based Warden'}</i></div>
+      <div class="d-card d-profile"><span>YOUR PROFILE</span><b>${p ? esc(p.player_profile) : 'The New Arrival'}</b><i>${p && p.nickname ? '“' + esc(p.nickname) + '” · ' : ''}${esc(PROFILE_DESC[p ? p.player_profile : 'The New Arrival'] || '')}</i></div>
+      <div class="d-card d-sec"><span>SECURITY LEVEL</span><b>${'▮'.repeat(sec)}<em>${'▮'.repeat(5 - sec)}</em></b><i>${sec}/5 · ${now ? 'set for Level ' + now.level : 'no orders yet'}</i></div>
+    </div>
+    ${now && now.briefing ? `<div class="d-brief">📢 “${esc(now.briefing)}”</div>` : ''}
+    <h4>WHAT IT LEARNED · WHAT IT DID · WHY</h4>
+    <div class="d-habits">${now && now.habits.length ? now.habits.map((h) => `<div class="d-habit"><div><span>PLAYER HABIT DETECTED</span>${esc(h.habit)}</div><div><span>WARDEN RESPONSE</span>${esc(h.response)}</div><div><span>AI REASONING</span>${esc(h.why)}</div></div>`).join('') : '<div class="d-empty">No habits detected yet. Play a level and the Warden will start building your profile.</div>'}</div>
+    <h4>SECURITY STRATEGY: BEFORE vs NOW</h4>
+    <table class="d-table"><tr><th></th><th>${before ? 'Level ' + before.level : 'Standard'}</th><th>${now ? 'Level ' + now.level + ' (now)' : 'Now'}</th></tr>
+      ${keys.map(([l, k]) => row(l, fmt((before ? before.tactics : NEUTRAL_TACTICS)[k] ?? NEUTRAL_TACTICS[k]), fmt(t[k] ?? NEUTRAL_TACTICS[k]))).join('')}</table>
+    <h4>RECENT WARDEN DECISIONS</h4>
+    <div class="d-log">${log.length ? log.slice(-6).reverse().map((e) => `<div><b>Level ${e.level}</b> <i class="${e.source === 'claude' ? 'on' : ''}">${e.source === 'claude' ? 'LIVE' : 'BUILT-IN'}</i> Profiled you as <b>${esc(e.profile)}</b>. ${tacticTags(e.tactics).map(esc).join(', ')}.${e.events.length ? ' Staged: ' + e.events.map((x) => x.replace(/_/g, ' ')).join(', ') + '.' : ''}</div>`).join('') : '<div class="d-empty">No decisions yet.</div>'}</div>
+    <h4>HOW TO OUTSMART IT</h4>
+    <ul class="d-tips">${(now && now.tips && now.tips.length ? now.tips : ['Vary your habits: the Warden only counters what it sees you repeat.']).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+    <h4>PEOPLE YOU KNOW</h4><div class="d-rel">${rel}</div>
+    <h4>ACHIEVEMENTS · ENDINGS ${(prog.endings || []).length}/6</h4><div class="end-ach">${ACH.map((a) => `<span class="${(prog.ach || []).includes(a.id) ? 'on' : ''}" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div>`;
+}
 function renderWardenFile() {
+  renderDash();
   const t = prog.tele, hides = Object.entries(t.hides).sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...hides.map((h) => h[1]));
   const total = t.idle + t.moving, idle = total > 5 ? Math.round((t.idle / total) * 100) + '%' : '–';
@@ -1757,6 +1867,9 @@ const LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], ACT = ['Spac
 window.addEventListener('keydown', (e) => {
   Audio.init();
   if (mode === 'modal') { if (e.code === 'Escape') closeModal(); else if (modalKey) modalKey(e); return; }
+  if (mode === 'talk') { if (e.code === 'Escape') closeTalk(); return; }
+  if (mode === 'cine') { if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter') endCinematic(); return; }
+  if (mode === 'ending') return;
   if ([...LEFT, ...RIGHT, ...UP, ...DOWN, 'Space'].includes(e.code)) e.preventDefault();
   if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pauseGame(); else if (mode === 'pause') resumeGame(); return; }
   if (mode === 'intro' && (ACT.includes(e.code) || LEFT.includes(e.code) || RIGHT.includes(e.code))) endIntro();
@@ -1775,6 +1888,7 @@ window.addEventListener('keyup', (e) => {
   if (RIGHT.includes(e.code)) input.R = false;
 });
 window.addEventListener('blur', () => { input.L = input.R = false; if (mode === 'play') pauseGame(); });
+window.addEventListener('keydown', (e) => { if (mode === 'talk' && e.code === 'Enter' && document.activeElement === $('talkInput')) { e.preventDefault(); sendTalk($('talkInput').value); } });
 function holdButton(id, on, off) {
   const b = $(id);
   const down = (e) => { e.preventDefault(); Audio.init(); b.classList.add('down'); on(); };

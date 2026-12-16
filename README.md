@@ -77,3 +77,13 @@ The guards are run by an AI Warden that adapts to how you play.
 - **It judges.** After each escape, Claude grades the run (S–D) and gives a tip.
 
 Without credentials, a rule-based built-in Warden (`public/great-escape/ai.js`) does the same jobs. The game says which one is in use ("LIVE" or "BUILT-IN"). To use Claude, run `ant auth login` or set `ANTHROPIC_API_KEY`, then restart the server.
+
+## AI upgrade (Warden 2.0, characters, endings)
+
+- **Adaptive Warden**: profiles you (Silent Strategist, Speed Demon, Shadow Master, Master Deceiver, Reckless Prisoner), lists the habits it detected and how it is countering each one, changes patrol routes, speed, reflexes, flashlights, cameras and pauses, searches your favourite hiding spots (marked 🔦), stages events and gives a personal briefing. The engine caps how many counter-measures a level can stack, so no level becomes impossible.
+- **Talk to characters** (Rick, Officer Dale, Mags, Doc) in your own words. Each has a personality, a secret, trust, suspicion and memory. Claude proposes one action from a fixed list and the engine checks the rules before anything happens.
+- **Events**: shift change, camera malfunction, inmate fight, lockdown drill, informant tip and surprise inspection. They never start during a chase.
+- **Five ways out** of the final wing (main gate, storm drain, maintenance tunnel, laundry van, transport bus), each with requirements the engine checks.
+- **Six endings** decided by game state (Escape, Master Escape, Betrayal, Inside Job, Truth, Warden's Victory), with an AI-written epilogue, a final report and 10 achievements.
+- **Meet Your Warden** dashboard, opening cinematic, optional Warden voice, prison ambience.
+- Server: `/api/talk`, structured JSON schemas, timeouts, retries, caching and de-duplication. Without credentials everything falls back to the built-in mode, which is clearly labelled BUILT-IN instead of LIVE.

@@ -14,6 +14,7 @@ const Audio = {
     const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.nextT = this.ac.currentTime + 0.1;
     this.musicTimer = setInterval(() => this.schedule(), 50);
+    this.ambience();
   },
   setSfx(on) { this.sfxOn = on; if (this.sfx) this.sfx.gain.value = on ? 1 : 0; },
   setMusic(on) { this.musicOn = on; if (this.music) this.music.gain.value = on ? 0.55 : 0; },
@@ -57,6 +58,19 @@ const Audio = {
   },
   caught() { [392, 330, 262, 196].forEach((f, i) => this.tone(f, 0.25, 'sawtooth', 0.06, null, i * 0.13)); this.noise(0.4, 150, 1, 0.3, 0.5); },
   win() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => this.tone(f, i === 6 ? 0.8 : 0.2, 'triangle', 0.09, null, i * 0.11)); },
+  // Warden PA: two-tone chime before announcements
+  pa() { this.tone(784, 0.35, 'sine', 0.06); this.tone(587, 0.5, 'sine', 0.06, null, 0.3); this.noise(0.6, 3000, 0.7, 0.012, 0.05); },
+  // dialogue blip (pitch wobbles so speech feels alive)
+  talk(vol = 1) { this.tone(300 + Math.random() * 180, 0.05, 'square', 0.02 * vol); },
+  // prison ambience: a low ventilation hum plus distant drips and clanks, quieter than the music
+  ambience() {
+    if (!this.ac || this.amb) return;
+    const s = this.ac.createBufferSource(), f = this.ac.createBiquadFilter(), g = this.ac.createGain();
+    s.buffer = this.noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 220; g.gain.value = 0.05;
+    s.connect(f); f.connect(g); g.connect(this.sfx); s.start();
+    const hum = this.ac.createOscillator(), hg = this.ac.createGain(); hum.frequency.value = 50; hg.gain.value = 0.012; hum.connect(hg); hg.connect(this.sfx); hum.start();
+    this.amb = { s, hum };
+  },
   checkpoint() { this.tone(660, 0.12, 'triangle', 0.07); this.tone(880, 0.25, 'triangle', 0.07, null, 0.1); },
   // Background suspense loop: plucked bass ostinato, ticking hats, sneaky melody; gets busier when tense.
   schedule() {
@@ -71,6 +85,8 @@ const Audio = {
       if (this.tense > 0.5 && s % 2 === 1) this.noiseAt(t, 0.02, 9000, 0.02, m);
       const mel = { 0: 440, 3: 523, 6: 494, 8: 440, 22: 392, 24: 415, 27: 440, 40: 523, 43: 587, 46: 523, 48: 494, 56: 440, 59: 415 };
       if (mel[s]) this.toneAt(t, mel[s], 0.3, 'sine', 0.035, m);
+      if (s === 13 && Math.random() < 0.35) this.noise(0.05, 2500 + Math.random() * 1500, 8, 0.03, t - this.ac.currentTime);          // drip
+      if (s === 37 && Math.random() < 0.2) { this.noise(0.25, 300, 2, 0.06, t - this.ac.currentTime); this.tone(90, 0.3, 'square', 0.015, 60, t - this.ac.currentTime); }   // distant clank
       this.nextT += spb; this.step16++;
     }
   },
