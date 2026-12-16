@@ -356,3 +356,17 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; margin: 0 2px; b
 #vignette.alert { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 45%, rgba(160,10,10,.55) 100%); animation: alertpulse .8s infinite; }
 #vignette.win { background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 40%, rgba(40,200,90,.4) 100%); }
 @keyframes alertpulse { 50% { opacity: .55; } }
+
+/* sign in */
+.panel.login { width: min(400px, 94vw); text-align: left; }
+.panel.login h2 { text-align: center; }
+.login-lead, .login-note { font-size: 13px; color: #9aa5b1; text-align: center; margin: 0 0 10px; }
+.panel.login label { display: block; font-size: 12px; font-weight: 900; letter-spacing: .06em; color: #9aa5b1; margin-bottom: 10px; }
+.panel.login input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; background: #0d1117; border: 2px solid #2d3743; border-radius: 10px; color: var(--ink); padding: 10px 12px; font: 700 16px Nunito, sans-serif; user-select: text; -webkit-user-select: text; }
+.panel.login input:focus { outline: none; border-color: #ffd23f; }
+.login-err { min-height: 18px; color: #ff6b6b; font-weight: 800; font-size: 13px; margin-bottom: 6px; text-align: center; }
+.btn.ghost { background: transparent; box-shadow: none; border: 2px solid #2d3743; }
+.account { position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: #9aa5b1; background: rgba(14,18,24,.8); padding: 6px 8px 6px 12px; border-radius: 99px; max-width: calc(100vw - 90px); }
+.account b { color: #ffd23f; }
+.account button { background: #222a35; color: var(--ink); border: 0; border-radius: 99px; padding: 5px 10px; font: 900 11px Nunito, sans-serif; cursor: pointer; }
+.account button:hover { background: #2d3743; }

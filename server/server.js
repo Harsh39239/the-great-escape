@@ -9,6 +9,7 @@ import { CHARACTERS, responseSchema, buildSystemPrompt, buildEpiloguePrompt } fr
 import { WARDEN_SYSTEM, planSchema, debriefSchema, epilogueSchema, buildPlanPrompt, buildDebriefPrompt, buildEpiloguePrompt as buildWardenEpilogue, sanitizePlan, sanitizeDebrief, sanitizeEpilogue, adaptSchema, buildAdaptPrompt, sanitizeAdapt } from "./warden.js";
 import { INMATES, talkSchema, buildTalkSystem, sanitizeTalk } from "./inmates.js";
 import { createHash } from "node:crypto";
+import { handleAuth } from "./auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -220,8 +221,8 @@ const MIME = {
   ".json": "application/json",
 };
 
-function sendJson(res, status, obj) {
-  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+function sendJson(res, status, obj, headers) {
+  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...(headers || {}) });
   res.end(JSON.stringify(obj));
 }
 
@@ -242,6 +243,8 @@ function readBody(req) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   try {
+    const auth = await handleAuth(req, url, readBody);
+    if (auth) return sendJson(res, auth.status, auth.json, auth.headers);
     if (req.method === "GET" && url.pathname === "/api/status") {
       return sendJson(res, 200, await handleStatus());
     }

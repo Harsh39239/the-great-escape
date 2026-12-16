@@ -61,6 +61,7 @@
       </div>
     </div>
     <button class="icon-btn corner" id="btnSoundMenu" title="Sound">♪</button>
+    <div class="account" id="account"></div>
   </div>
 
   <!-- Level select -->
@@ -235,12 +236,28 @@
     <div class="cine-skip">Tap or press SPACE to skip</div>
   </div>
 
+  <!-- Sign in -->
+  <div id="login" class="screen hidden dim">
+    <div class="panel login">
+      <h2>SIGN IN</h2>
+      <p class="login-lead">Sign in to save your escape, your friendships and the Warden's file on you to your account. Play on any device.</p>
+      <label>Username<input id="loginUser" maxlength="20" autocomplete="username" spellcheck="false"></label>
+      <label>Password<input id="loginPass" type="password" maxlength="100" autocomplete="current-password"></label>
+      <div class="login-err" id="loginErr"></div>
+      <button class="btn big" id="btnLogin">LOG IN</button>
+      <button class="btn" id="btnRegister">CREATE ACCOUNT</button>
+      <button class="btn ghost" id="btnGuest">PLAY AS GUEST</button>
+      <p class="login-note">New accounts keep the progress already in this browser.</p>
+    </div>
+  </div>
+
   <div id="fade"></div>
 
   <script src="audio.js"></script>
   <script src="levels.js"></script>
   <script src="ai.js"></script>
   <script src="story.js"></script>
+  <script src="account.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

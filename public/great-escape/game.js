@@ -31,7 +31,7 @@ const SAVE_KEY = 'great-escape-v1';
 let prog = { unlocked: 1, stars: [], times: [], sfx: true, music: true, hints: true, voice: true, talkVoice: true };
 try { Object.assign(prog, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* fresh start */ }
 prog.tele = fixTelemetry(Object.assign(newTelemetry(), prog.tele || {}));
-function saveProg() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(prog)); } catch (e) { /* storage full or blocked */ } }
+function saveProg() { try { localStorage.setItem(Account.key(), JSON.stringify(prog)); } catch (e) { /* storage full or blocked */ } Account.sync(); }
 Audio.sfxOn = prog.sfx; Audio.musicOn = prog.music;
 
 // ───────── state ─────────
@@ -1703,7 +1703,7 @@ function openFuse(f) {
 
 // ───────── screens ─────────
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const SCREENS = ['menu', 'levels', 'how', 'settings', 'warden', 'pause', 'intro', 'caught', 'win', 'modal', 'talk', 'ending', 'cine'];
+const SCREENS = ['menu', 'levels', 'how', 'settings', 'warden', 'pause', 'intro', 'caught', 'win', 'modal', 'talk', 'ending', 'cine', 'login'];
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function only(id) { SCREENS.forEach((s) => (s === id ? show(s) : hide(s))); }
@@ -1924,6 +1924,7 @@ async function initAI() {
 // ───────── input ─────────
 const LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], ACT = ['Space', 'KeyE', 'Enter'], UP = ['ArrowUp', 'KeyW'], DOWN = ['ArrowDown', 'KeyS'];
 window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') && mode !== 'talk') return;   // typing in a form
   Audio.init();
   if (mode === 'modal') { if (e.code === 'Escape') closeModal(); else if (modalKey) modalKey(e); return; }
   if (mode === 'talk') { if (e.code === 'Escape') closeTalk(); return; }
@@ -1974,4 +1975,9 @@ function frame(now) {
 syncSoundButtons();
 goMenu();
 initAI();
+Account.init();
+$('btnLogin').onclick = () => Account.submit('login');
+$('btnRegister').onclick = () => Account.submit('register');
+$('btnGuest').onclick = () => Account.guest();
+$('loginPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') Account.submit('login'); });
 requestAnimationFrame(frame);
