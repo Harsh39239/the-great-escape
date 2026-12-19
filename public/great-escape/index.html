@@ -34,15 +34,20 @@
   </div>
   <div id="hint" class="hidden"></div>
   <div id="toast"></div>
+  <div id="pop"></div>
   <div id="flash"></div>
 
   <!-- Mobile controls -->
   <div id="mobile" class="hidden">
-    <div class="pad">
+    <div class="joy" id="joy" aria-label="Joystick: drag to move, push up or down to climb">
+      <div class="joy-ring"><i class="up">▲</i><i class="dn">▼</i><i class="lf">◀</i><i class="rt">▶</i></div>
+      <div class="joy-knob" id="joyKnob"></div>
+    </div>
+    <div class="pad hidden" id="pad">
       <button id="mLeft" aria-label="Move left">◀</button>
       <button id="mRight" aria-label="Move right">▶</button>
     </div>
-    <button id="mAct" class="act" aria-label="Interact"><span id="mActLabel">USE</span></button>
+    <div class="acts"><button id="mThrow" class="throw hidden" aria-label="Throw a pebble">🪨</button><button id="mAct" class="act" aria-label="Interact"><span id="mActLabel">USE</span></button></div>
   </div>
 
   <!-- Main menu -->
@@ -50,17 +55,21 @@
     <div class="menu-inner">
       <div class="logo"><span>THE GREAT</span><b>ESCAPE</b></div>
       <p class="tagline">One prison. One chance. Don't get caught.</p>
-      <button class="ai-badge" id="aiBadge"><i></i><span>AI WARDEN · connecting…</span></button>
       <div class="menu-buttons">
-        <button class="btn big" id="btnPlay">PLAY</button>
+        <button class="btn huge" id="btnPlay">▶ PLAY</button>
         <button class="btn" id="btnLevels">LEVEL SELECT</button>
         <button class="btn" id="btnHow">HOW TO PLAY</button>
-        <button class="btn ai" id="btnWarden">🧠 MEET YOUR WARDEN</button>
-        <button class="btn" id="btnCine">▶ WATCH THE OPENING</button>
         <button class="btn" id="btnSettings">SETTINGS</button>
+        <button class="more-link" id="btnMore">MORE ▾</button>
+        <div class="menu-more hidden" id="menuMore">
+          <button class="btn ai" id="btnWarden">🧠 MEET YOUR WARDEN</button>
+          <button class="btn" id="btnCine">▶ WATCH THE OPENING</button>
+          <button class="ai-badge" id="aiBadge"><i></i><span>AI WARDEN · connecting…</span></button>
+        </div>
       </div>
     </div>
     <button class="icon-btn corner" id="btnSoundMenu" title="Sound">♪</button>
+    <button class="fb-corner" id="btnFeedbackMenu">💬 FEEDBACK</button>
     <div class="account" id="account"></div>
   </div>
 
@@ -77,28 +86,26 @@
   <div id="how" class="screen hidden">
     <div class="panel">
       <h2>HOW TO PLAY</h2>
-      <div class="how-grid">
-        <div><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd></div><span>Walk</span>
-        <div><kbd>Space</kbd> or <kbd>E</kbd></div><span>Interact · climb · hide</span>
-        <div><kbd>Esc</kbd></div><span>Pause</span>
-        <div><kbd>R</kbd></div><span>Restart level</span>
+      <div class="how-cards">
+        <div class="hc"><div class="hi">🕹️</div><b>MOVE</b><span>Arrow keys or A D · joystick on phones</span></div>
+        <div class="hc"><div class="hi">🔦</div><b>HIDE</b><span>Stay out of guards' lights and cameras</span></div>
+        <div class="hc"><div class="hi">🔑</div><b>COLLECT</b><span>Press <kbd>E</kbd> to grab keys and open doors</span></div>
+        <div class="hc"><div class="hi">🚪</div><b>ESCAPE</b><span>Reach the exit without getting caught</span></div>
       </div>
-      <ul class="how-list">
-        <li><b>Reach the EXIT</b> without getting caught.</li>
-        <li><b>Guards</b> walk set routes. Stay out of their flashlight. If one spots you he comes to look, and if he grabs you it's back to the last <b>checkpoint flag</b>.</li>
-        <li><b>Cameras</b> sweep back and forth. Watch the beam, then cross when it's looking away.</li>
-        <li><b>Hide</b> in lockers, crates and shadows. Nobody can see you there. But don't let a guard watch you hide!</li>
-        <li>Grab <b>keys</b> for matching doors. Pull <b>levers</b>, read <b>notes</b> for codes, and fix <b>fuse boxes</b>.</li>
-        <li>Finish without being spotted for <b>★★★</b>.</li>
-        <li>A <b>ring over a guard's head</b> fills up just before he turns around.</li>
-        <li>Cameras need half a second to <b>lock on</b>. Dash through the beam, don't let it follow you.</li>
-        <li>Set off a camera and <b>security comes to search that spot</b>, even checking the nearest hiding place. Get away from it!</li>
-        <li>Spotted? <b>Run!</b> Guards are a little slower than you and get out of breath. Ladders and doors break their line of sight.</li>
-        <li><b>Talk</b> to prisoners and guards (💬). Type or <b>speak 🎤</b> anything: ask, bargain, bribe with 🚬 smokes, bluff, promise. They remember, and what they do is real.</li>
-        <li>Collect the 5 hidden <b>📁 WARDEN FILES</b>, and find other ways out of the final wing. Your choices decide one of <b>six endings</b>.</li>
-        <li>The Warden adapts <b>during</b> a level too, but only from what its guards and cameras actually see. It also remembers your past escapes.</li>
-        <li>The <b>AI Warden</b> learns your habits. Hide in the same kind of spot every time and his guards will start checking them!</li>
-      </ul>
+      <details class="adv">
+        <summary>Advanced mechanics</summary>
+        <ul>
+          <li>🪜 <b>Ladders:</b> press <kbd>E</kbd> (or ↑ ↓) to climb.</li>
+          <li>🗄️ <b>Hide:</b> <kbd>E</kbd> at a locker, crate or plant. Don't let a guard see you go in.</li>
+          <li>⭕ <b>Turn ring:</b> fills up over a guard's head just before he turns around.</li>
+          <li>📹 <b>Cameras:</b> take half a second to spot you. Dash through the beam.</li>
+          <li>🪨 <b>Pebbles</b> (Level 5+): press <kbd>Q</kbd> to throw one. Guards check the noise.</li>
+          <li>🏃 <b>Spotted?</b> Run! Guards tire out. Ladders and doors break their view.</li>
+          <li>💬 <b>Talk</b> to prisoners and guards: bargain, bribe, bluff. They remember.</li>
+          <li>📁 <b>Warden files</b> and secret routes lead to <b>six endings</b>.</li>
+          <li>🧠 <b>The Warden learns</b> your habits. Repeat yourself and it adapts.</li>
+        </ul>
+      </details>
       <button class="btn big" data-back>GOT IT</button>
     </div>
   </div>
@@ -127,8 +134,9 @@
       <h2>SETTINGS</h2>
       <label class="toggle"><input type="checkbox" id="setSfx" checked><span>Sound effects</span></label>
       <label class="toggle"><input type="checkbox" id="setMusic" checked><span>Music</span></label>
-      <label class="toggle"><input type="checkbox" id="setHints" checked><span>Tutorial hints</span></label>
       <label class="toggle"><input type="checkbox" id="setVoice"><span>Warden voice (speech)</span></label>
+      <label class="toggle"><input type="checkbox" id="setJoystick" checked><span>Phone controls: joystick (off = arrow buttons)</span></label>
+      <label class="toggle"><input type="checkbox" id="setTouchAlways"><span>Show touch controls on this device</span></label>
       <label class="toggle"><input type="checkbox" id="setTalkVoice"><span>Characters speak their replies</span></label>
       <button class="btn" id="btnNewRun">START A NEW RUN</button>
       <button class="btn danger" id="btnReset">RESET PROGRESS</button>
@@ -142,8 +150,10 @@
       <h2>PAUSED</h2>
       <div class="pause-info" id="pauseInfo"></div>
       <button class="btn big" id="btnResume">RESUME</button>
+      <button class="btn" id="btnPauseSound">🔊 SOUND: ON</button>
       <button class="btn" id="btnPauseRestart">RESTART LEVEL</button>
       <button class="btn" id="btnPauseLevels">LEVEL SELECT</button>
+      <button class="btn" id="btnPauseFeedback">💬 GIVE FEEDBACK</button>
       <button class="btn" id="btnPauseMenu">MAIN MENU</button>
     </div>
   </div>
@@ -155,7 +165,7 @@
       <div class="intro-name" id="introName">THE CELL</div>
       <div class="intro-sub" id="introSub"></div>
       <div class="orders" id="introOrders"></div>
-      <div class="intro-go">Tap or press SPACE to start</div>
+
     </div>
   </div>
 
@@ -179,6 +189,7 @@
       <div class="row">
         <button class="btn" id="btnReplay">REPLAY</button>
         <button class="btn" id="btnWinMenu">MENU</button>
+        <button class="btn" id="btnWinFeedback">💬 FEEDBACK</button>
       </div>
     </div>
   </div>
@@ -251,12 +262,27 @@
     </div>
   </div>
 
+  <!-- Feedback -->
+  <div id="feedback" class="screen hidden dim">
+    <div class="panel fb">
+      <h2>HOW WAS IT?</h2>
+      <div class="fb-stars" id="fbStars"><button data-n="1" aria-label="1 stars">★</button><button data-n="2" aria-label="2 stars">★</button><button data-n="3" aria-label="3 stars">★</button><button data-n="4" aria-label="4 stars">★</button><button data-n="5" aria-label="5 stars">★</button></div>
+      <label>What did you like?<textarea id="fbLiked" maxlength="1000" rows="2" placeholder="e.g. hiding from guards was fun"></textarea></label>
+      <label>What was confusing or annoying?<textarea id="fbConfusing" maxlength="1000" rows="2" placeholder="e.g. I didn't know where to go"></textarea></label>
+      <label>Your name (optional)<input id="fbName" maxlength="40" autocomplete="name"></label>
+      <div class="login-err" id="fbErr"></div>
+      <button class="btn big" id="btnFbSend">SEND FEEDBACK</button>
+      <button class="btn ghost" id="btnFbClose">CANCEL</button>
+    </div>
+  </div>
+
   <div id="fade"></div>
 
   <script src="audio.js"></script>
   <script src="levels.js"></script>
   <script src="ai.js"></script>
   <script src="story.js"></script>
+  <script src="config.js"></script>
   <script src="account.js"></script>
   <script src="game.js"></script>
 </body>

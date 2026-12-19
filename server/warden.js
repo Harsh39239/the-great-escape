@@ -76,7 +76,7 @@ export const adaptSchema = {
   },
 };
 export function buildAdaptPrompt(p) {
-  return `Mid-level tactical review, level ${p.level}/5. You only know what your guards and cameras actually observed (imperfect information).
+  return `Mid-level tactical review, level ${p.level}/6. You only know what your guards and cameras actually observed (imperfect information).
 Observed this level: ${JSON.stringify(p.observed)}
 Current tactics: ${JSON.stringify(p.tactics)}
 Allowed adjustments right now (pick one, or "none" if nothing is justified): ${JSON.stringify(p.options)}
@@ -128,7 +128,7 @@ Write every line yourself to fit the specific telemetry. Keep radio lines under 
 export function buildPlanPrompt(p) {
   return `Plan the guards for the next level.
 
-LEVEL: ${p.levelNumber}/5 "${p.levelName}". ${p.levelSub}
+LEVEL: ${p.levelNumber}/6 "${p.levelName}". ${p.levelSub}
 Guards in level: ${p.guardCount}. Cameras: ${p.cameraCount}. Hiding spots available: ${JSON.stringify(p.hideKinds)}.
 
 PLAYER TELEMETRY (whole session so far):
@@ -137,13 +137,13 @@ ${JSON.stringify(p.telemetry, null, 1)}
 "memory" is what you remember from earlier attempts and runs (routes used, where they failed, what worked): reference it in the briefing when relevant, e.g. "Welcome back, 427. I remember your little laundry-van escape. We have made arrangements."
 How to read it: "profile_hints" are pre-computed signals; "close_calls" = times a guard got suspicious but they got away; "talks" counts what they tried in conversations; "best_streak" = levels in a row without being seen; "hides" counts which hiding spots they use; "caught" says what catches them; "idle_ratio" near 1 means very patient, near 0 means always moving; "follows_guards" counts how often they walked right behind a guard; "levels" lists past results.
 Rules: if there is no data yet, introduce yourself to the new prisoner and use mild tactics. Pick inspect_hide_kind only from the available hiding spots. Later levels may be tougher, but never set every multiplier to its maximum at once.
-If the player is struggling (many catches, low stars), go easier and pick helpful events (informant_tip, shift_change). If they are dominating, escalate within the limits. Do not stage lockdown_drill or surprise_inspection on level 1 or 2.
+If the player is struggling (many catches, low stars), go easier and pick helpful events (informant_tip, shift_change). If they are dominating, escalate within the limits. Do not stage lockdown_drill or surprise_inspection on levels 1-3.
 Every habit you list must be backed by the telemetry numbers, and each response must match a tactic you actually set.
 The briefing must address the prisoner directly ("Prisoner 427, ...") and mention a specific habit when there is one.`;
 }
 
 export function buildDebriefPrompt(r) {
-  return `The prisoner just escaped from level ${r.levelNumber}/5 "${r.levelName}".
+  return `The prisoner just escaped from level ${r.levelNumber}/6 "${r.levelName}".
 Run stats: ${JSON.stringify(r.stats)}
 Your tactics this level were: ${JSON.stringify(r.tactics || {})}
 Grade the escape and write your report.`;

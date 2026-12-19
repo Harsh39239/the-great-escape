@@ -1,22 +1,37 @@
 'use strict';
-// Simple accounts: sign in to keep your progress on the game server (works across browsers/devices),
-// or play as a guest (progress stays in this browser). Passwords never touch localStorage.
+// Simple accounts stored in Supabase: sign in to keep your progress online (any browser, any device),
+// or play as a guest (progress stays in this browser). Works on static hosting such as Vercel: no game server needed.
+// Passwords are hashed with bcrypt inside the database and never stored in the browser.
+async function db(fn, args) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(`${SUPABASE.url}/rest/v1/rpc/${fn}`, {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE.key, Authorization: `Bearer ${SUPABASE.key}` },
+      body: JSON.stringify(args),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error((j && j.message) || 'Server error');
+    return j;
+  } finally { clearTimeout(t); }
+}
 const GUEST_KEY = 'great-escape-v1';
 const Account = {
   user: null,
   key() { return this.user ? 'great-escape-u:' + this.user.toLowerCase() : GUEST_KEY; },
 
+  token: null,
   async init() {
     try {
-      const j = await (await fetch('/api/auth/me')).json();
-      if (j.user) {
-        const p = await (await fetch('/api/progress')).json();
-        this.adopt(j.user, p.progress);
-        return;
+      const tok = localStorage.getItem('ge-token');
+      if (tok) {
+        const j = await db('ge_load', { p_token: tok });
+        if (j && j.user) { this.token = tok; this.adopt(j.user, j.progress); return; }
+        localStorage.removeItem('ge-token');
       }
-    } catch (e) { /* server unreachable: play as guest */ }
+    } catch (e) { /* offline: play as guest */ }
     this.render();
-    if (!localStorage.getItem('ge-guest')) this.showLogin();
+    // no sign-in pop-up: PLAY is one click. Sign in any time from the menu corner.
   },
 
   showLogin(msg) {
@@ -33,16 +48,20 @@ const Account = {
     $('btnLogin').disabled = $('btnRegister').disabled = true;
     try {
       // a new account starts from this browser's guest progress, so nothing is lost
-      const body = { username, password, ...(kind === 'register' ? { progress: prog } : {}) };
-      const r = await fetch('/api/auth/' + kind, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const j = await r.json();
-      if (!r.ok) { $('loginErr').textContent = j.error ? j.error.message : 'Something went wrong.'; return; }
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) { $('loginErr').textContent = 'Username: 3-20 letters, numbers or _'; return; }
+      if (password.length < 6) { $('loginErr').textContent = 'Password: at least 6 characters'; return; }
+      let j;
+      try {
+        j = kind === 'register' ? await db('ge_register', { p_username: username, p_password: password, p_progress: prog })
+          : await db('ge_login', { p_username: username, p_password: password });
+      } catch (err) { $('loginErr').textContent = err.name === 'AbortError' ? 'The account server is slow. Try again.' : err.message; return; }
+      this.token = j.token; localStorage.setItem('ge-token', j.token);
       $('loginPass').value = '';
       hide('login');
       this.adopt(j.user, j.progress);
       toast(kind === 'register' ? `Welcome, ${j.user}! Your progress is saved to your account.` : `Welcome back, ${j.user}.`, 'good');
     } catch (e) {
-      $('loginErr').textContent = 'Can\'t reach the game server.';
+      $('loginErr').textContent = 'Can\'t reach the account server.';
     } finally { $('btnLogin').disabled = $('btnRegister').disabled = false; }
   },
 
@@ -59,7 +78,8 @@ const Account = {
   },
 
   async logout() {
-    try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+    try { if (this.token) await db('ge_logout', { p_token: this.token }); } catch (e) { /* ignore */ }
+    localStorage.removeItem('ge-token'); this.token = null;
     localStorage.removeItem('ge-guest');
     location.reload();   // reloads the guest save for this browser
   },
@@ -71,8 +91,8 @@ const Account = {
   async pushNow() {
     if (!this.user) return;
     try {
-      const r = await fetch('/api/progress', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ progress: prog }) });
-      if (r.status === 401) { this.user = null; this.render(); toast('Signed out. Sign in again to keep saving to your account.', 'bad'); }
+      const ok = await db('ge_save', { p_token: this.token, p_progress: prog });
+      if (ok === false) { this.user = null; this.token = null; localStorage.removeItem('ge-token'); this.render(); toast('Signed out. Sign in again to keep saving to your account.', 'bad'); }
     } catch (e) { /* offline: the local copy is kept and the next save retries */ }
   },
 
@@ -83,5 +103,33 @@ const Account = {
       : `<span>👤 Guest · saved in this browser</span><button id="btnSignIn">SIGN IN</button>`;
     const b = $('btnLogout') || $('btnSignIn');
     b.onclick = () => (this.user ? this.logout() : this.showLogin());
+  },
+};
+
+// ───────── player feedback (stored in Supabase for user testing) ─────────
+const Feedback = {
+  rating: 0, from: null,
+  open(from) {
+    this.from = from; this.rating = 0; this.paint();
+    $('fbLiked').value = ''; $('fbConfusing').value = ''; $('fbErr').textContent = '';
+    $('fbName').value = Account.user || '';
+    if (mode === 'play') pauseGame();
+    show('feedback');
+  },
+  close() { hide('feedback'); },
+  paint() { [...$('fbStars').children].forEach((b) => b.classList.toggle('on', +b.dataset.n <= this.rating)); },
+  async send() {
+    if (!this.rating) { $('fbErr').textContent = 'Tap the stars to rate the game.'; return; }
+    $('btnFbSend').disabled = true;
+    try {
+      const level = Math.max(...(prog.stars || []).map((s, i) => (s ? i + 1 : 0)), 0);
+      await db('ge_feedback', {
+        p_rating: this.rating, p_liked: $('fbLiked').value, p_confusing: $('fbConfusing').value, p_name: $('fbName').value || null,
+        p_token: Account.token || null, p_device: (isTouch ? 'phone/tablet' : 'computer'), p_level: level,
+        p_meta: { stars: prog.stars || [], from: this.from, screen: innerWidth + 'x' + innerHeight },
+      });
+      this.close(); pop('THANK YOU!', 'good');
+    } catch (e) { $('fbErr').textContent = e.message || 'Could not send. Try again.'; }
+    finally { $('btnFbSend').disabled = false; }
   },
 };

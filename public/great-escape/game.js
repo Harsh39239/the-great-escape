@@ -17,6 +17,7 @@ const TOP = 64, SLAB = 26, DOOR_H = 118, REACH = 36;
 const DIFF = [
   { speed: 1, vision: 1, react: 1, cam: 1, look: 0 },
   { speed: 1, vision: 1, react: 1, cam: 1, look: 0 },
+  { speed: 1, vision: 1, react: 1.05, cam: 1, look: 0 },
   { speed: 1.06, vision: 1, react: 1.12, cam: 1.1, look: 0.25 },
   { speed: 1.12, vision: 1.04, react: 1.22, cam: 1.2, look: 0.4 },
   { speed: 1.2, vision: 1.08, react: 1.32, cam: 1.3, look: 0.55 },
@@ -52,7 +53,7 @@ function startLevel(i, demo = false) {
     P: null, guards: [], cams: [], cp: null, cpIndex: -1, parts: [], lamps: [], tip: null, target: null,
   };
   S.diff = DIFF[i] || DIFF[DIFF.length - 1];
-  S.plan = null; S.tac = { ...NEUTRAL_TACTICS }; S.idleT = 6; S.route = null; S.seed = (Math.random() * 4294967296) >>> 0;
+  S.plan = null; S.tac = { ...NEUTRAL_TACTICS }; S.idleT = 6; S.route = null; S.flags = {}; S.stones = i >= 4 ? 3 : 0; S.stoneFx = null; S.seed = (Math.random() * 4294967296) >>> 0;
   if (!demo) Story.onLevelStart(i);
   buildStatic(L);
   S.cp = { x: L.start.x, p: L.start.p, world: clone(S.world) };
@@ -68,17 +69,17 @@ function startLevel(i, demo = false) {
 }
 // The AI Warden's orders: bounded multipliers on top of the level's own difficulty.
 // The Warden's grip tightens as you go deeper: no say on Level 1, a light touch on Level 2, full control from Level 3.
-const WARDEN_WEIGHT = [0, 0.4, 1, 1, 1];
+const WARDEN_WEIGHT = [0, 0.3, 0.5, 1, 1, 1];
 function wardenTactics(t, i) {
   const w = WARDEN_WEIGHT[i] ?? 1, out = { ...NEUTRAL_TACTICS };
   for (const k of ['guard_speed', 'vision', 'reaction', 'camera_speed']) out[k] = 1 + ((t[k] ?? 1) - 1) * w;
-  out.lookback = i >= 2 && !!t.lookback;
-  out.inspect_hide_kind = i >= 2 ? t.inspect_hide_kind || 'none' : 'none';
-  out.patrol_shift = i >= 2 ? t.patrol_shift || 'none' : 'none';
-  out.unpredictable = i >= 1 && !!t.unpredictable;
-  out.extra_security = i >= 2 ? t.extra_security || 'none' : 'none';
+  out.lookback = i >= 3 && !!t.lookback;
+  out.inspect_hide_kind = i >= 3 ? t.inspect_hide_kind || 'none' : 'none';
+  out.patrol_shift = i >= 3 ? t.patrol_shift || 'none' : 'none';
+  out.unpredictable = i >= 2 && !!t.unpredictable;
+  out.extra_security = i >= 3 ? t.extra_security || 'none' : 'none';
   // Hard limit, whatever the AI asks for: a level can only stack so many counter-measures.
-  const budget = [0, 2, 4, 5, 5][i] ?? 5;
+  const budget = [0, 1, 2, 4, 5, 5][i] ?? 5;
   const counters = [
     ['inspect_hide_kind', (o) => o.inspect_hide_kind !== 'none', (o) => (o.inspect_hide_kind = 'none')],
     ['lookback', (o) => o.lookback, (o) => (o.lookback = false)],
@@ -95,14 +96,14 @@ function wardenTactics(t, i) {
   return out;
 }
 function applyPlan(plan) {
-  if (mode === 'intro' && plan.warden_briefing) speak(plan.warden_briefing);
+
   S.plan = plan; S.tac = wardenTactics(plan.tactics, S.i);
   AI.lastPlan = plan;
   for (const g of S.guards) { if (!g.d.responder) { g.d = S.L.guards[g.k] || g.d; wardenPatrol(g); } }
   Story.onPlan(plan);
   renderOrders();
   hudCache.warden = null;
-  if (mode === 'play') { toast('📡 New orders from the Warden', 'key'); Audio.camera(); }
+  if (mode === 'play' && S.i >= 3 && (plan.habits || []).length) { toast('🧠 THE WARDEN IS LEARNING', 'pa'); }
 }
 const guardSpeed = (g) => (g.d.speed || 60) * Math.min(1.45, S.diff.speed * S.tac.guard_speed * (S.mods ? S.mods.speed : 1));
 const coneLen = () => CONE * S.diff.vision * S.tac.vision * (S.alarm > 0 ? 1.15 : 1);
@@ -176,6 +177,7 @@ function cond(c) {
   if (c.includes('|')) return c.split('|').some(cond);
   const w = S.world, [k, v, n] = c.split(':');
   if (k === 'on') return !S.P.climb && S.P.p === v;
+  if (k === 'flag') return !!(S.flags && S.flags[v]);
   if (k === 'past') return !S.P.climb && S.P.p === v && S.P.x >= +n;
   if (k === 'key') return w.keys.includes(v);
   if (k === 'open') return w.opened.includes(v);
@@ -238,7 +240,7 @@ function startClimb(l, to) {
 function hideIn(h) {
   const P = S.P;
   for (const g of S.guards) if (g.state !== 'sleep' && guardSees(g) && (g.state === 'chase' || g.meter > 0.45)) g.sawHide = true;
-  P.hidden = h; P.x = h.x; P.vx = 0; P.hideAnim = 0; Audio.hide();
+  P.hidden = h; P.x = h.x; P.vx = 0; P.hideAnim = 0; Audio.hide(); if (S.flags) S.flags.hid = true;
   prog.tele.hides[h.k] = (prog.tele.hides[h.k] || 0) + 1; S.hidesHere = (S.hidesHere || 0) + 1;
   if (!S.demo && S.live) { Live.onHide(h); S.hidesUsed[h.k] = (S.hidesUsed[h.k] || 0) + 1; }
   burst(h.x, plat(h.p).y - 50, '#9aa3ad', 6);
@@ -257,13 +259,14 @@ function candidates() {
   }
   for (const h of L.hides) if (h.p === p) add(h.x, 34, { label: 'HIDE', act: () => hideIn(h) });
   L.items.forEach((it, k) => { if (it.p === p && it.t === 'note' && !w.taken.includes(k)) add(it.x, 36, { label: 'READ', act: () => readNote(it, k), y: 'note' }); });
+  L.items.forEach((it, k) => { if (it.p === p && it.t !== 'note' && !w.taken.includes(k)) add(it.x, 40, { label: 'COLLECT', act: () => take(it, k) }); });
   L.search.forEach((s, k) => { if (s.p === p && !w.searched.includes(k)) add(s.x, 38, { label: 'SEARCH', act: () => searchObj(s, k) }); });
   for (const lv of L.levers) if (lv.p === p && !w.levers.includes(lv.id)) add(lv.x, 32, { label: 'PULL', act: () => pullLever(lv) });
   for (const f of L.fuses) if (f.p === p && !w.fuses.includes(f.id)) add(f.x, 36, { label: 'FIX', act: () => openFuse(f) });
   for (const d of S.doors) if (d.p === p && !isOpen(d)) {
     let label = 'OPEN';
-    if (d.lock === 'key') label = w.keys.includes(d.key) ? 'UNLOCK' : 'LOCKED';
-    else if (d.lock === 'code') label = 'KEYPAD';
+    if (d.lock === 'key') label = w.keys.includes(d.key) ? 'OPEN' : 'LOCKED';
+    else if (d.lock === 'code') label = 'USE KEYPAD';
     else if (d.lock === 'card') label = w.card ? 'SWIPE CARD' : 'LOCKED';
     else if (d.lock === 'switch') label = 'LOCKED';
     else if (d.lock === 'power') label = 'NO POWER';
@@ -287,7 +290,9 @@ function climbKey(dir) {
 // ───────── objects ─────────
 function openDoor(d) {
   if (isOpen(d)) return;
+  if (!S.demo) pop('DOOR UNLOCKED!', 'good');
   S.world.opened.push(d.id); Audio.door();
+  for (let k = 0; k < 3; k++) setTimeout(() => S && burst(d.x, plat(d.p).y - 30 - k * 30, k === 1 ? '#ffe9a6' : '#9aa3ad', 10), k * 90);
   burst(d.x, plat(d.p).y - 10, '#7d8794', 10);
 }
 function useDoor(d) {
@@ -305,8 +310,8 @@ function useDoor(d) {
 function lockedDoor(d, msg) { Audio.locked(); d.shake = 0.3; toast(msg, 'bad'); }
 function take(it, k) {
   S.world.taken.push(k);
-  if (it.t === 'key') { S.world.keys.push(it.key); toast(`Got the ${it.key} key!`, 'key'); }
-  if (it.t === 'card') { S.world.card = true; toast('Got a keycard!', 'key'); }
+  if (it.t === 'key') { S.world.keys.push(it.key); pop('KEY COLLECTED!', 'good'); flyToHud(it.x, plat(it.p).y - 40, keySvg(KEY_COLORS[it.key])); }
+  if (it.t === 'card') { S.world.card = true; pop('KEYCARD COLLECTED!', 'good'); }
   Audio.key(); burst(it.x, plat(it.p).y - 40, it.t === 'key' ? KEY_COLORS[it.key] : '#9be7ff', 14);
 }
 function searchObj(s, k) {
@@ -338,9 +343,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 function autoTriggers() {
   const P = S.P, L = S.L, w = S.world;
   if (P.climb || P.hidden) return;
-  L.items.forEach((it, k) => {
-    if (it.t !== 'note' && !w.taken.includes(k) && it.p === P.p && Math.abs(it.x - P.x) < 26 && clearBetween(P.p, P.x, it.x)) take(it, k);
-  });
+
   Story.autoPickup();
   L.checkpoints.forEach((c, k) => { if (k > S.cpIndex && c.p === P.p && Math.abs(c.x - P.x) < 30) touchCheckpoint(k); });
   const e = L.exit;
@@ -372,7 +375,7 @@ function planLookback(g) {
 function planInspection(g) {
   g.inspectNext = null;
   const K = S.tac && S.tac.inspect_hide_kind, d = g.d;
-  if (!K || K === 'none' || S.i < 2 || d.x1 === undefined) return;
+  if (!K || K === 'none' || S.i < 3 || d.x1 === undefined) return;
   const tx = g.dir > 0 ? d.x2 : d.x1;
   // never the spot the prisoner is already in: that would be a no-win trap
   const cands = S.L.hides.filter((h) => h !== (S.P && S.P.hidden) && h.p === g.p && h.k === K && (h.x - g.x) * g.dir >= 120 && (tx - h.x) * g.dir >= -30 && clearBetween(g.p, g.x, h.x));
@@ -410,7 +413,7 @@ function updateGuard(g, dt) {
   else if (g.state !== 'chase') g.meter = Math.max(0, g.meter - dt * 0.4);
 
   if (g.meter >= 1 && !['chase', 'startled', 'winded'].includes(g.state)) {
-    g.state = 'chase'; bubble(g, '!'); Audio.spotted(); flash(); say(g, 'chase'); S.shake = Math.max(S.shake, 0.18);
+    g.state = 'chase'; bubble(g, '!'); Audio.spotted(); flash(); say(g, 'chase'); S.shake = Math.max(S.shake, 0.18); if ((gameTime - (S.lastAlertPop || -9)) > 4) { S.lastAlertPop = gameTime; pop('GUARD ALERT!', 'bad'); }
     if (!g.counted) { g.counted = true; S.detections++; }
   } else if (g.meter >= 0.3 && ['patrol', 'pause', 'turner', 'return', 'look', 'prelook', 'inspect', 'checkhide'].includes(g.state)) {
     g.state = 'investigate'; g.tx = g.last; bubble(g, '?'); Audio.suspicious(); say(g, 'suspicious');
@@ -431,7 +434,7 @@ function updateGuard(g, dt) {
       if (g.lookAt !== null && (g.lookAt - g.x) * g.dir <= 0) { g.lookAt = null; g.state = 'prelook'; g.t = 0.55; g.moving = false; bubble(g, '…'); break; }
       // the Warden's orders: search hiding spots of the player's favourite kind
       const K = S.tac.inspect_hide_kind;
-      if (K && K !== 'none' && S.i >= 2) {
+      if (K && K !== 'none' && S.i >= 3) {
         const h = g.inspectNext;
         if (h && Math.abs(h.x - g.x) < 6) { g.inspectNext = null; g.state = 'inspect'; g.t = 1.4; g.inspecting = h; g.moving = false; bubble(g, '?'); break; }
       }
@@ -667,11 +670,12 @@ function winLevel() {
   if (i + 1 < LEVELS.length) AI.requestPlan(i + 1, prog.tele);
   loadDebrief(i, { seconds: Math.round(S.time), detections: d, caught: S.caughts, stars, alarms: S.alarmsHere || 0, hides_used: S.hidesHere || 0 });
   const last = i === LEVELS.length - 1;
-  document.querySelector('.win-title').textContent = last ? "YOU'RE FREE!" : 'ESCAPE SUCCESSFUL!';
+  document.querySelector('.win-title').textContent = last ? 'YOU ESCAPED!' : 'LEVEL COMPLETED!';
+  $('winAI').classList.toggle('hidden', i < 3);
   $('winTime').textContent = fmtTime(S.time); $('winDetect').textContent = d;
   [...$('winStars').children].forEach((el, k) => { el.className = ''; void el.offsetWidth; if (k < stars) el.className = 'on'; });
-  $('winNote').textContent = stars === 3 ? 'Ghost! Nobody saw a thing.' : stars === 2 ? 'Spotted a couple of times. Not bad!' : 'Messy… but you made it out!';
-  if (last) $('winNote').textContent += ' The whole prison is behind you.';
+  $('winNote').textContent = stars === 3 ? 'Nobody saw you!' : stars === 2 ? 'Spotted a little.' : 'Messy, but out!';
+
   $('btnNext').textContent = last ? 'SEE YOUR ENDING' : 'NEXT LEVEL';
   if (last) $('winNote').textContent = `Escaped via the ${ROUTE_NAMES[route]}. ` + $('winNote').textContent;
   setTimeout(() => show('win'), 500);
@@ -693,6 +697,7 @@ function update(dt) {
   for (const g of S.guards) { updateGuard(g, dt); if (mode !== 'play') return; }
   if (S.guards.some((g) => g.gone)) S.guards = S.guards.filter((g) => !g.gone);
   for (const c of S.cams) updateCam(c, dt);
+  updateStone(dt);
   Story.tick(dt);
   if (S.P.moving) prog.tele.floors[S.P.p] = (prog.tele.floors[S.P.p] || 0) + dt;
   if (S.alarm > 0) { S.alarm -= dt; if (S.alarm <= 0) { Audio.alarm(false); toast('Alarm cleared', ''); } }
@@ -744,12 +749,55 @@ function updateParts(dt) {
 }
 let flashTimer = null;
 function flash() { const f = $('flash'); f.classList.add('on'); clearTimeout(flashTimer); flashTimer = setTimeout(() => f.classList.remove('on'), 350); }
+// a little icon flies from the world into the HUD (screen space)
+function flyToHud(wx, wy, html) {
+  const sx = (wx - view.x) * view.s, sy = (wy - view.y) * view.s, t = $('hudKeys').getBoundingClientRect();
+  const el = document.createElement('div'); el.className = 'fly'; el.innerHTML = html; el.style.left = sx + 'px'; el.style.top = sy + 'px';
+  document.body.appendChild(el);
+  requestAnimationFrame(() => { el.style.left = (t.left + t.width / 2) + 'px'; el.style.top = (t.top + t.height / 2) + 'px'; el.style.transform = 'translate(-50%,-50%) scale(.8)'; el.style.opacity = '.2'; });
+  setTimeout(() => el.remove(), 750);
+}
+let popT = null;
+function pop(text, cls) {
+  const el = $('pop'); el.textContent = text; el.className = 'show ' + (cls || '');
+  clearTimeout(popT); popT = setTimeout(() => (el.className = ''), 1300);
+}
+// ───────── pebbles (Level 5+): throw one to make a noise; nearby guards go to check it out ─────────
+function throwStone() {
+  if (mode !== 'play' || !S.stones || S.P.climb || S.P.hidden) return;
+  const P = S.P, [a, z] = zoneBounds(P.p, P.x, 0);
+  S.stones--; S.flags.thrown = true;
+  const tx = clamp(P.x + P.dir * 260, a + 20, z - 20);
+  S.stoneFx = { x0: P.x, y0: P.y - 60, x1: tx, p: P.p, t: 0, landed: false };
+  Audio.click();
+}
+function updateStone(dt) {
+  const f = S.stoneFx; if (!f) return;
+  f.t += dt;
+  if (!f.landed && f.t >= 0.45) {
+    f.landed = true; Audio.locked(); burst(f.x1, plat(f.p).y - 6, '#c9c2b3', 8);
+    for (const g of S.guards) {
+      if (g.state === 'sleep' || g.state === 'chase' || g.p !== f.p || Math.abs(g.x - f.x1) > 520 || !clearBetween(g.p, g.x, f.x1)) continue;
+      g.state = 'investigate'; g.tx = f.x1; g.meter = Math.min(g.meter, 0.25); g.distracted = true; bubble(g, '?');
+    }
+  }
+  if (f.t > 1.4) S.stoneFx = null;
+}
+function drawStone(c) {
+  const f = S.stoneFx; if (!f) return;
+  const y1 = plat(f.p).y - 6;
+  if (!f.landed) { const k = f.t / 0.45, x = lerp(f.x0, f.x1, k), y = lerp(f.y0, y1, k) - Math.sin(k * Math.PI) * 70; c.fillStyle = '#c9c2b3'; c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill(); }
+  else { c.globalAlpha = Math.max(0, 1 - (f.t - 0.45)); c.font = '400 20px "Luckiest Guy", Impact'; c.textAlign = 'center'; c.fillStyle = '#ffd23f'; c.fillText('CLINK!', f.x1, y1 - 40 - (f.t - 0.45) * 30); c.globalAlpha = 1; }
+}
 function toast(msg, cls) {
   const el = document.createElement('div'); el.textContent = msg; if (cls) el.className = cls;
   const box = $('toast'); box.appendChild(el); while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => el.remove(), 2300);
 }
-function fade(mid) { const f = $('fade'); f.classList.add('on'); setTimeout(() => { mid(); setTimeout(() => f.classList.remove('on'), 60); }, 320); }
+function fade(mid) {
+  const f = $('fade'), hold = f.dataset.label ? 700 : 60; f.classList.add('on');
+  setTimeout(() => { mid(); setTimeout(() => { f.classList.remove('on'); setTimeout(() => { f.dataset.label = ''; }, 300); }, hold); }, 320);
+}
 
 // ───────── static level art ─────────
 function shade(hex, amt) {
@@ -1132,7 +1180,14 @@ function drawItems(c) {
     const col = it.t === 'key' ? KEY_COLORS[it.key] : '#9be7ff';
     const gr = c.createRadialGradient(it.x, iy, 2, it.x, iy, 26); gr.addColorStop(0, col + '88'); gr.addColorStop(1, col + '00');
     c.fillStyle = gr; c.beginPath(); c.arc(it.x, iy, 26, 0, Math.PI * 2); c.fill();
-    if (it.t === 'key') drawKeyIcon(c, it.x, iy, col, 1.15);
+    if (it.t === 'key') {
+      // big, bright and labelled so it's impossible to miss
+      const pulse = 0.5 + 0.5 * Math.sin(gameTime * 4);
+      c.strokeStyle = col; c.globalAlpha = 0.35 + 0.4 * pulse; c.lineWidth = 3; c.beginPath(); c.arc(it.x, iy, 30 + pulse * 8, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+      drawKeyIcon(c, it.x, iy, col, 1.6);
+      c.font = '400 15px "Luckiest Guy", Impact'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(10,12,16,.85)';
+      const lbl = it.key.toUpperCase() + ' KEY'; c.strokeText(lbl, it.x, iy - 40); c.fillStyle = col; c.fillText(lbl, it.x, iy - 40);
+    }
     else { c.fillStyle = col; rr(c, it.x - 12, iy - 8, 24, 16, 3); c.fill(); c.fillStyle = '#1d2a36'; c.fillRect(it.x - 12, iy - 3, 24, 4); }
     if (Math.sin(gameTime * 5 + k) > 0.8) { c.fillStyle = '#fff'; c.fillRect(it.x + 10, iy - 14, 3, 3); }
   });
@@ -1511,10 +1566,14 @@ function render() {
   }
   for (const g of S.guards) drawRadio(ctx, g);
   drawGoalArrow(ctx);
-  if (!S.demo) Story.drawFileHint(ctx);
+  if (!S.demo) { Story.drawFileHint(ctx); drawStone(ctx); }
   // target marker
   if (!S.demo && mode === 'play' && S.target && !P.hidden) {
     const tg = S.target, ty = P.y - 120 + Math.sin(gameTime * 6) * 3;
+    const fy = plat(P.p).y, pul = 0.5 + 0.5 * Math.sin(gameTime * 6);
+    const tall = tg.door || tg.ladder ? 130 : tg.label === 'COLLECT' ? 80 : 104;
+    ctx.save(); ctx.strokeStyle = `rgba(255,214,90,${0.35 + 0.35 * pul})`; ctx.lineWidth = 3; ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 14; rr(ctx, tg.x - 30, fy - tall, 60, tall - 4, 10); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.translate(tg.x, fy - 2); ctx.scale(1, 0.28); ctx.strokeStyle = `rgba(255,214,90,${0.5 + 0.4 * pul})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, 34 + pul * 6, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     ctx.fillStyle = 'rgba(255,248,225,.95)'; ctx.beginPath(); ctx.moveTo(tg.x - 7, ty - 8); ctx.lineTo(tg.x + 7, ty - 8); ctx.lineTo(tg.x, ty); ctx.fill();
   }
 }
@@ -1527,14 +1586,14 @@ function updateHUD() {
   if (!S || S.demo) return;
   setText('hudTime', fmtTime(S.time));
   const w = S.world;
-  const sig = w.keys.join() + '|' + w.card + '|' + w.codes.join();
+  const sig = w.keys.join() + '|' + w.card + '|' + w.codes.join() + '|' + S.stones;
   if (hudCache.inv !== sig) {
     hudCache.inv = sig;
     let h = w.keys.map((k) => `<div class="k" title="${k} key">${keySvg(KEY_COLORS[k])}</div>`).join('');
     if (w.card) h += `<div class="k" title="Keycard"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="2" y="6" width="20" height="13" rx="2" fill="#9be7ff"/><rect x="2" y="9" width="20" height="3" fill="#1d2a36"/></svg></div>`;
     h += w.codes.map((cd) => `<div class="k" style="width:auto;padding:0 8px;font-weight:900;font-size:13px;color:#ffd23f">#${cd}</div>`).join('');
-    if (!h) h = `<div class="k" style="width:auto;padding:0 10px;font-size:11px;font-weight:900;color:#5a636d;letter-spacing:.08em">NO KEYS</div>`;
-    $('hudKeys').innerHTML = h;
+    if (S.stones) h += `<div class="k" style="width:auto;padding:0 8px;font-weight:900;font-size:13px" title="Pebbles: press Q">🪨 ${S.stones}</div>`;
+    $('hudKeys').innerHTML = h; $('hudKeys').classList.toggle('hidden', !h);
   }
   const inv = Story.hud();
   if (hudCache.run !== inv) { hudCache.run = inv; $('hudRun').innerHTML = inv; }
@@ -1554,8 +1613,10 @@ function updateHUD() {
   if (hudCache.prompt !== txt) {
     hudCache.prompt = txt;
     const hint = $('hint');
-    if (txt && !isTouch) { hint.innerHTML = `<kbd>SPACE</kbd> ${txt}`; hint.classList.remove('hidden'); } else hint.classList.add('hidden');
-    $('mActLabel').textContent = txt ? txt.split(' ')[0] : 'USE';
+    const locked = /^(LOCKED|NO POWER)$/.test(txt);
+    if (txt && !(isTouch || prog.touchAlways)) { hint.innerHTML = locked ? `🔒 ${txt}` : `PRESS <kbd>E</kbd> TO ${txt}`; hint.classList.remove('hidden'); } else hint.classList.add('hidden');
+    $('mActLabel').textContent = txt ? (locked ? '🔒' : txt.replace('USE ', '').split(' ')[0]) : 'USE';
+    $('mThrow').classList.toggle('hidden', !S.stones);
     $('mAct').classList.toggle('idle', !txt);
   }
   // current goal
@@ -1570,14 +1631,14 @@ function updateHUD() {
     if (advanced) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); Audio.checkpoint(); }
   }
   // Warden's current orders
-  const wtxt = S.plan ? (S.tac.inspect_hide_kind !== 'none' ? `🧠 Guards are searching ${hideName(S.tac.inspect_hide_kind)}` : `🧠 ${S.plan.player_profile}`) : '';
+  const wtxt = false && S.plan ? (S.tac.inspect_hide_kind !== 'none' ? `🧠 Guards are searching ${hideName(S.tac.inspect_hide_kind)}` : `🧠 ${S.plan.player_profile}`) : '';
   if (hudCache.warden !== wtxt) { hudCache.warden = wtxt; const el = $('hudWarden'); el.textContent = wtxt; el.classList.toggle('hidden', !wtxt); }
   // tips
   let tip = null;
-  if (prog.hints && !S.P.climb) {
+  if (false) {   // one-line objective only: no extra tip bubbles during play
     for (const tp of S.L.tips) if (tp.p === S.P.p && S.P.x >= tp.x1 && S.P.x <= tp.x2 && cond(tp.when) && !(tp.until && cond(tp.until))) { tip = tp.text; break; }
   }
-  if (hudCache.tip !== tip) { hudCache.tip = tip; const el = $('tip'); if (tip) { el.textContent = isTouch ? tip.replace('← → or A D', '◀ ▶').replace(/SPACE/g, 'the action button') : tip; el.classList.remove('hidden'); } else el.classList.add('hidden'); }
+  if (hudCache.tip !== tip) { hudCache.tip = tip; const el = $('tip'); if (tip) { el.textContent = (isTouch || prog.touchAlways) ? tip.replace('← → or A D', prog.joystick === false ? '◀ ▶' : 'the joystick').replace(/SPACE/g, 'the action button') : tip; el.classList.remove('hidden'); } else el.classList.add('hidden'); }
 }
 
 // ───────── modals (note, keypad, fuse box) ─────────
@@ -1703,14 +1764,16 @@ function openFuse(f) {
 
 // ───────── screens ─────────
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const SCREENS = ['menu', 'levels', 'how', 'settings', 'warden', 'pause', 'intro', 'caught', 'win', 'modal', 'talk', 'ending', 'cine', 'login'];
+const SCREENS = ['menu', 'levels', 'how', 'settings', 'warden', 'pause', 'intro', 'caught', 'win', 'modal', 'talk', 'ending', 'cine', 'login', 'feedback'];
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 function only(id) { SCREENS.forEach((s) => (s === id ? show(s) : hide(s))); }
 let screenBack = 'menu';
 function setPlayUI(on) {
   $('hud').classList.toggle('hidden', !on);
-  $('mobile').classList.toggle('hidden', !(on && isTouch));
+  const touch = isTouch || prog.touchAlways;
+  $('mobile').classList.toggle('hidden', !(on && touch));
+  $('joy').classList.toggle('hidden', prog.joystick === false); $('pad').classList.toggle('hidden', prog.joystick !== false);
   if (!on) { hide('hint'); hide('tip'); }
 }
 function goMenu() {
@@ -1719,14 +1782,16 @@ function goMenu() {
 }
 function playLevel(i) {
   Audio.init();
+  $('fade').dataset.label = `LEVEL ${i + 1}`;
   fade(() => { only(null); setPlayUI(true); startLevel(i); });
 }
 function showIntro() {
+  if (S.i === 0) { mode = 'play'; return; }   // one click and you're playing
   mode = 'intro'; const L = S.L;
   $('introNum').textContent = `LEVEL ${S.i + 1}`; $('introName').textContent = L.name; $('introSub').textContent = L.sub;
-  renderOrders();
+  $('introOrders').innerHTML = '';
   show('intro');
-  clearTimeout(showIntro.t); showIntro.t = setTimeout(endIntro, 6500);
+  clearTimeout(showIntro.t); showIntro.t = setTimeout(endIntro, 1800);
 }
 function endIntro() { if (mode !== 'intro') return; hide('intro'); mode = 'play'; }
 function pauseGame() {
@@ -1738,6 +1803,7 @@ function pauseGame() {
     <div><span>SECURITY</span><b>${tacticTags(S.tac).map(esc).join(' · ')}</b></div>
     ${live.length ? `<div><span>LIVE CHANGES THIS LEVEL</span><b>${esc(live.join(', '))}</b></div>` : ''}
     <div><span>RUN</span><b>${Story.hud().replace(/<[^>]+>/g, ' ')}</b></div>`;
+  $('btnPauseSound').textContent = (prog.sfx || prog.music) ? '🔊 SOUND: ON' : '🔇 SOUND: OFF';
   show('pause'); Audio.alarm(false);
 }
 function resumeGame() { if (mode !== 'pause') return; hide('pause'); mode = 'play'; if (S.alarm > 0) Audio.alarm(true); }
@@ -1752,7 +1818,7 @@ function renderLevelGrid() {
 function syncSoundButtons() {
   const on = prog.sfx || prog.music;
   ['btnSound', 'btnSoundMenu'].forEach((id) => $(id).classList.toggle('off', !on));
-  $('setSfx').checked = prog.sfx; $('setMusic').checked = prog.music; $('setHints').checked = prog.hints; $('setVoice').checked = !!prog.voice; $('setTalkVoice').checked = $('talkVoice').checked = !!prog.talkVoice;
+  $('setSfx').checked = prog.sfx; $('setMusic').checked = prog.music; $('setVoice').checked = !!prog.voice; $('setJoystick').checked = prog.joystick !== false; $('setTouchAlways').checked = !!prog.touchAlways; $('setTalkVoice').checked = $('talkVoice').checked = !!prog.talkVoice;
 }
 function toggleSound() {
   Audio.init();
@@ -1761,7 +1827,9 @@ function toggleSound() {
 }
 
 // buttons
-$('btnPlay').onclick = () => { Audio.init(); Audio.click(); const i = Math.min(prog.unlocked, LEVELS.length) - 1; const go = () => playLevel(prog.stars[i] && i < LEVELS.length - 1 ? i + 1 : i); if (!prog.seenCine) playCinematic(go); else go(); };
+$('btnPlay').onclick = () => { Audio.init(); Audio.click(); const i = Math.min(prog.unlocked, LEVELS.length) - 1; playLevel(prog.stars[i] && i < LEVELS.length - 1 ? i + 1 : i); };
+$('btnMore').onclick = () => { Audio.click(); $('menuMore').classList.toggle('hidden'); $('btnMore').textContent = $('menuMore').classList.contains('hidden') ? 'MORE ▾' : 'LESS ▴'; };
+$('btnPauseSound').onclick = () => { toggleSound(); $('btnPauseSound').textContent = (prog.sfx || prog.music) ? '🔊 SOUND: ON' : '🔇 SOUND: OFF'; };
 $('btnCine').onclick = () => { Audio.init(); Audio.click(); playCinematic(() => goMenu()); };
 $('cine').onclick = endCinematic;
 $('talkSend').onclick = () => sendTalk($('talkInput').value);
@@ -1782,7 +1850,7 @@ document.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => { Aud
 $('btnSoundMenu').onclick = toggleSound; $('btnSound').onclick = toggleSound;
 $('setSfx').onchange = (e) => { prog.sfx = e.target.checked; Audio.setSfx(prog.sfx); saveProg(); syncSoundButtons(); };
 $('setMusic').onchange = (e) => { prog.music = e.target.checked; Audio.setMusic(prog.music); saveProg(); syncSoundButtons(); };
-$('setHints').onchange = (e) => { prog.hints = e.target.checked; saveProg(); };
+
 $('btnReset').onclick = () => { if (confirm('Reset all level progress and stars?')) { prog.unlocked = 1; prog.stars = []; prog.times = []; prog.run = newRun(); saveProg(); toast('Progress reset', ''); } };
 $('btnPause').onclick = () => (mode === 'pause' ? resumeGame() : pauseGame());
 $('btnRestart').onclick = restartLevel;
@@ -1817,13 +1885,15 @@ function tacticTags(t) {
 }
 const srcLabel = (p) => (p.source === 'claude' ? `LIVE · ${esc(AI.model || 'Claude')}` : 'BUILT-IN WARDEN · Claude offline');
 function renderOrders() {
+  return;   // the Warden's orders now live on the Meet Your Warden screen, not in the way of play
   const el = $('introOrders'); if (!el || !S || S.demo) return;
+  if (S.i < 2) { el.innerHTML = S.plan && S.plan.warden_briefing ? `<div class="o-brief">🧠 "${esc(S.plan.warden_briefing)}"</div>` : ''; return; }   // keep the early levels simple
   if (!S.plan) { el.innerHTML = `<div class="o-head">📡 THE WARDEN'S ORDERS</div><div class="o-wait"><span class="spin"></span> The Warden is reading your file…</div>`; return; }
   const p = S.plan;
   el.innerHTML = `<div class="o-head"><span>📡 THE WARDEN'S ORDERS</span><span class="o-src">${srcLabel(p)}</span></div>
     <div class="o-brief">"${esc(p.warden_briefing)}"</div>
     ${p.habits && p.habits[0] ? `<div class="o-habit"><b>HABIT DETECTED:</b> ${esc(p.habits[0].habit)} → <b>RESPONSE:</b> ${esc(p.habits[0].response)}</div>` : ''}
-    <div class="o-tags"><span>👤 ${esc(p.player_profile)}${p.nickname ? ' · “' + esc(p.nickname) + '”' : ''}</span>${(p.events || []).length && S.i >= 0 ? `<span>🎬 Something is planned tonight…</span>` : ''}${S.i < 2 ? '<span>📚 Still studying you: full orders from Level 3</span>' : ''}${tacticTags(S.tac).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`;
+    <div class="o-tags"><span>👤 ${esc(p.player_profile)}${p.nickname ? ' · “' + esc(p.nickname) + '”' : ''}</span>${tacticTags(S.tac).slice(0, 3).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`;
 }
 function loadDebrief(i, stats) {
   const el = $('winAI');
@@ -1938,6 +2008,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (mode === 'play') {
     if (ACT.includes(e.code)) interact();
+    if (e.code === 'KeyQ' || e.code === 'KeyF') throwStone();
     if (UP.includes(e.code)) climbKey('up');
     if (DOWN.includes(e.code)) climbKey('down');
     if (e.code === 'KeyR') restartLevel();
@@ -1958,6 +2029,32 @@ function holdButton(id, on, off) {
 holdButton('mLeft', () => (input.L = true), () => (input.L = false));
 holdButton('mRight', () => (input.R = true), () => (input.R = false));
 holdButton('mAct', () => { if (mode === 'intro') endIntro(); else interact(); });
+holdButton('mThrow', () => throwStone());
+// Virtual joystick: drag sideways to walk, push up/down to climb ladders. Works with touch, pen or mouse.
+(() => {
+  const base = $('joy'), knob = $('joyKnob'), R = 46, DEAD = 12;
+  let id = null, cx = 0, cy = 0, climbed = '';
+  const set = (dx, dy) => {
+    const d = Math.hypot(dx, dy), k = d > R ? R / d : 1;
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    if (mode === 'intro' && Math.abs(dx) > DEAD) endIntro();
+    input.L = dx < -DEAD; input.R = dx > DEAD;
+    const vert = Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx) * 0.9 ? (dy < 0 ? 'up' : 'down') : '';
+    if (vert && vert !== climbed && mode === 'play') { const before = S && S.P.climb; climbKey(vert); if (S && S.P.climb && !before && navigator.vibrate) navigator.vibrate(12); }
+    climbed = vert;
+    base.classList.toggle('l', input.L); base.classList.toggle('r', input.R); base.classList.toggle('u', vert === 'up'); base.classList.toggle('d', vert === 'down');
+  };
+  const end = () => { id = null; climbed = ''; input.L = input.R = false; knob.style.transform = ''; base.className = 'joy'; };
+  base.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); Audio.init(); id = e.pointerId; base.setPointerCapture(id);
+    const r = base.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    base.classList.add('on'); set(e.clientX - cx, e.clientY - cy);
+  });
+  base.addEventListener('pointermove', (e) => { if (e.pointerId === id) { e.preventDefault(); set(e.clientX - cx, e.clientY - cy); } });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => base.addEventListener(ev, (e) => { if (e.pointerId === id) end(); }));
+})();
+$('setJoystick').onchange = (e) => { prog.joystick = e.target.checked; saveProg(); };
+$('setTouchAlways').onchange = (e) => { prog.touchAlways = e.target.checked; saveProg(); };
 document.addEventListener('pointerdown', () => Audio.init(), { once: true });
 
 // ───────── loop ─────────
@@ -1977,6 +2074,12 @@ goMenu();
 initAI();
 Account.init();
 $('btnLogin').onclick = () => Account.submit('login');
+$('btnFeedbackMenu').onclick = () => { Audio.click(); Feedback.open('menu'); };
+$('btnPauseFeedback').onclick = () => { Audio.click(); Feedback.open('pause'); };
+$('btnWinFeedback').onclick = () => { Audio.click(); Feedback.open('win'); };
+$('btnFbSend').onclick = () => Feedback.send();
+$('btnFbClose').onclick = () => Feedback.close();
+[...$('fbStars').children].forEach((b) => (b.onclick = () => { Feedback.rating = +b.dataset.n; Feedback.paint(); Audio.click(); }));
 $('btnRegister').onclick = () => Account.submit('register');
 $('btnGuest').onclick = () => Account.guest();
 $('loginPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') Account.submit('login'); });

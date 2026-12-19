@@ -7,7 +7,7 @@
 const LEVELS = [
   // ───────────────────────────── LEVEL 1 ─────────────────────────────
   {
-    name: 'THE CELL', sub: 'Grab the key, unlock your cell and sneak out.',
+    name: 'THE CELL', sub: 'Find the key. Get out.',
     w: 1560, h: 520, theme: { wall: '#39414c', paint: '#4c6658', stripe: '#6f8f7c' },
     plats: { g: { y: 440, x1: 60, x2: 1500 } },
     start: { x: 200, p: 'g' },
@@ -16,9 +16,9 @@ const LEVELS = [
     doors: [{ id: 'cell', x: 480, p: 'g', lock: 'key', key: 'yellow', look: 'bars' }],
     items: [{ t: 'key', key: 'yellow', x: 380, p: 'g' }],
     search: [],
-    hides: [{ x: 760, p: 'g', k: 'locker' }],
+    hides: [],
     levers: [], fuses: [],
-    guards: [{ p: 'g', x: 1060, sleep: true, dir: 1 }],
+    guards: [],
     cameras: [],
     checkpoints: [{ x: 600, p: 'g' }],
     exit: { x: 1440, p: 'g', label: 'CORRIDOR' },
@@ -27,18 +27,12 @@ const LEVELS = [
       { t: 'tally', x: 90, p: 'g' }, { t: 'poster', x: 640, p: 'g', text: 'HANG IN\nTHERE' }, { t: 'bench', x: 900, p: 'g' },
       { t: 'clock', x: 960, p: 'g' }, { t: 'chair', x: 1060, p: 'g' }, { t: 'board', x: 1290, p: 'g' }, { t: 'pipe', x1: 480, x2: 1500, p: 'g' },
     ],
-    tips: [
-      { x1: 0, x2: 470, p: 'g', text: 'Walk with ← → or A D. Grab the key on the floor!', until: 'key:yellow' },
-      { x1: 0, x2: 470, p: 'g', text: 'Got it! Walk to the bars and press SPACE to unlock your cell.', when: 'key:yellow', until: 'open:cell' },
-      { x1: 690, x2: 860, p: 'g', text: 'Lockers hide you. Press SPACE to hop in, and SPACE again to get out.' },
-      { x1: 900, x2: 1250, p: 'g', text: 'Shh… he\'s asleep. Just walk past him to the exit.' },
-      { x1: 1250, x2: 1500, p: 'g', text: 'Walk into the EXIT to escape!' },
-    ],
+    tips: [],
   },
 
   // ───────────────────────────── LEVEL 2 ─────────────────────────────
   {
-    name: 'THE GUARD PATROL', sub: 'Guards only see what\'s in front of them. Stay out of the light.',
+    name: 'THE GUARD PATROL', sub: 'Stay out of the guard\'s light.',
     w: 2600, h: 600, theme: { wall: '#363e4a', paint: '#4a5d6e', stripe: '#6c8499' },
     plats: { g: { y: 520, x1: 60, x2: 2540 }, u: { y: 300, x1: 60, x2: 2540 } },
     start: { x: 120, p: 'g' },
@@ -54,7 +48,6 @@ const LEVELS = [
     levers: [], fuses: [],
     guards: [
       { p: 'g', x: 800, x1: 420, x2: 1150, speed: 55, wait: 1.6, dir: -1 },
-      { p: 'u', x: 1900, x1: 1550, x2: 1950, speed: 60, wait: 1.4, dir: 1 },
     ],
     cameras: [],
     checkpoints: [{ x: 1205, p: 'u' }, { x: 2300, p: 'g' }],
@@ -68,15 +61,40 @@ const LEVELS = [
       { t: 'bucket', x: 2000, p: 'g' },
     ],
     tips: [
-      { x1: 0, x2: 420, p: 'g', text: 'Wait for the guard to turn around, then sneak behind him. The ring over his head fills up just before he turns. Lockers and crates hide you.' },
-      { x1: 1150, x2: 1350, p: 'u', text: 'The red key is up here. Use the crate to dodge the guard.', until: 'key:red' },
-      { x1: 2200, x2: 2540, p: 'g', text: 'Unlock the red door with SPACE.', when: 'key:red', until: 'open:red' },
+      { x1: 0, x2: 420, p: 'g', text: 'Stay behind the guard. When he turns, hide!' },
     ],
   },
 
-  // ───────────────────────────── LEVEL 3 ─────────────────────────────
+  // ───────────────────────────── LEVEL 3 (hiding) ─────────────────────────────
   {
-    name: 'SECURITY BLOCK', sub: 'Cameras sweep back and forth. Watch them, then cross when they look away.',
+    name: 'HIDE AND SEEK', sub: 'Guard coming? Hide!',
+    w: 2200, h: 520, theme: { wall: '#3a3f4a', paint: '#55606e', stripe: '#77879a' },
+    plats: { g: { y: 440, x1: 60, x2: 2140 } },
+    start: { x: 140, p: 'g' },
+    ladders: [], walls: [],
+    doors: [{ id: 'blue3', x: 1760, p: 'g', lock: 'key', key: 'green' }],
+    items: [{ t: 'key', key: 'green', x: 1320, p: 'g' }],
+    search: [],
+    hides: [
+      { x: 470, p: 'g', k: 'locker' }, { x: 820, p: 'g', k: 'crate' }, { x: 1120, p: 'g', k: 'locker' },
+      { x: 1480, p: 'g', k: 'plant' }, { x: 1660, p: 'g', k: 'crate' },
+    ],
+    levers: [], fuses: [],
+    guards: [{ p: 'g', x: 1300, x1: 600, x2: 1620, speed: 58, wait: 1.5, dir: -1 }],
+    cameras: [],
+    checkpoints: [{ x: 960, p: 'g' }],
+    exit: { x: 2060, p: 'g', label: 'WING C' },
+    props: [
+      { t: 'poster', x: 300, p: 'g', text: 'LIGHTS\nOUT' }, { t: 'bench', x: 650, p: 'g' }, { t: 'clock', x: 980, p: 'g' },
+      { t: 'cooler', x: 1240, p: 'g' }, { t: 'sign', x: 1560, p: 'g', text: 'BLOCK C' }, { t: 'pipe', x1: 60, x2: 2140, p: 'g' },
+      { t: 'board', x: 1920, p: 'g' },
+    ],
+    tips: [],
+  },
+
+  // ───────────────────────────── LEVEL 4 (cameras) ─────────────────────────────
+  {
+    name: 'SECURITY BLOCK', sub: 'Cameras watch the halls. Cross when they look away.',
     w: 2800, h: 600, theme: { wall: '#343a46', paint: '#5a4f6a', stripe: '#7f6f95' },
     plats: { g: { y: 520, x1: 60, x2: 2740 }, u: { y: 300, x1: 60, x2: 1700 } },
     start: { x: 120, p: 'g' },
@@ -117,16 +135,13 @@ const LEVELS = [
       { t: 'sign', x: 2400, p: 'g', text: 'MAIN ATRIUM', up: 300 }, { t: 'window', x: 2230, p: 'g', up: 330 }, { t: 'window', x: 2620, p: 'g', up: 330 },
     ],
     tips: [
-      { x1: 0, x2: 420, p: 'g', text: 'Cameras need a moment to lock on. Time it: dash through the beam as it swings toward you. Don\'t let it follow you!' },
-      { x1: 820, x2: 990, p: 'g', text: 'The gate is locked. Climb up and find the lever.', until: 'open:gate' },
-      { x1: 1650, x2: 1990, p: 'g', text: 'The blue key is upstairs.', until: 'key:blue' },
-      { x1: 2010, x2: 2200, p: 'g', text: 'That lever cuts power to the cameras here.', until: 'lever:L2' },
+      { x1: 0, x2: 420, p: 'g', text: 'Wait for the camera to look away, then run!' },
     ],
   },
 
   // ───────────────────────────── LEVEL 4 ─────────────────────────────
   {
-    name: 'MAXIMUM SECURITY', sub: 'Guards, cameras and locks all at once. Find the code and get the power off.',
+    name: 'MAXIMUM SECURITY', sub: 'Find the code, fix the power, get out.',
     w: 3000, h: 820, theme: { wall: '#323843', paint: '#3f5e5a', stripe: '#5f8a83' },
     plats: { f0: { y: 740, x1: 60, x2: 2940 }, f1: { y: 520, x1: 60, x2: 2940 }, f2: { y: 300, x1: 1000, x2: 2300 } },
     start: { x: 120, p: 'f0' },
@@ -171,15 +186,13 @@ const LEVELS = [
       { t: 'sofa', x: 2500, p: 'f1' }, { t: 'tv', x: 2520, p: 'f1' }, { t: 'sign', x: 2600, p: 'f1', text: 'GUARD ROOM' },
     ],
     tips: [
-      { x1: 0, x2: 480, p: 'f0', text: 'The Block B door needs a code. Somebody upstairs wrote it down…', until: 'code:3071' },
-      { x1: 1100, x2: 1300, p: 'f0', text: 'The far door has no power. The fuse box is on the top floor.', until: 'fuse:F1' },
-      { x1: 1000, x2: 1300, p: 'f2', text: 'Fix the fuse box. Rotate the wires to link ⚡ to the door.', until: 'fuse:F1' },
+      { x1: 1000, x2: 1300, p: 'f2', text: 'Turn the wires to connect ⚡ to the door.', until: 'fuse:F1' },
     ],
   },
 
   // ───────────────────────────── LEVEL 5 ─────────────────────────────
   {
-    name: 'THE FINAL ESCAPE', sub: 'The most guarded wing in the prison. Freedom is on the other side.',
+    name: 'THE FINAL ESCAPE', sub: 'The last wing. Keycard, code, power, freedom.',
     w: 3400, h: 820, theme: { wall: '#2f3540', paint: '#5e4646', stripe: '#8a6363' },
     plats: { f0: { y: 740, x1: 60, x2: 3340 }, f1: { y: 520, x1: 60, x2: 3340 }, f2: { y: 300, x1: 60, x2: 2500 } },
     start: { x: 150, p: 'f2' },
@@ -228,9 +241,6 @@ const LEVELS = [
       { t: 'generator', x: 1990, p: 'f0' }, { t: 'sign', x: 2700, p: 'f0', text: 'SALLY PORT' }, { t: 'pipe', x1: 1800, x2: 3340, p: 'f0' },
     ],
     tips: [
-      { x1: 0, x2: 1199, p: 'f2', text: 'The door out needs a keycard. One of these desks might have it.', until: 'card' },
-      { x1: 2300, x2: 2500, p: 'f1', text: 'Someone left notes at the far end of this floor.', until: 'code:8246' },
-      { x1: 1900, x2: 2150, p: 'f0', text: 'Fix the fuse box to power the last doors.', until: 'fuse:F1' },
     ],
   },
 ];
@@ -240,49 +250,56 @@ const LEVELS = [
 // A goal is finished when its "done" condition is true ("a|b" means either; on:FLOOR; past:FLOOR:X = on FLOOR at or beyond X).
 // The current goal is the first one that isn't finished.
 const GOALS = [
-  [ // 1 · The Cell
-    { text: 'Grab the key on the floor', x: 380, p: 'g', done: 'key:yellow' },
-    { text: 'Walk to the bars and unlock your cell', x: 480, p: 'g', done: 'open:cell' },
-    { text: 'Sneak past the sleeping guard to the exit', x: 1440, p: 'g' },
+  [ // 1 · The Cell (guided tutorial)
+    { text: 'FIND THE KEY', x: 380, p: 'g', done: 'key:yellow' },
+    { text: 'UNLOCK THE DOOR', x: 480, p: 'g', done: 'open:cell' },
+    { text: 'REACH THE EXIT', x: 1440, p: 'g' },
   ],
   [ // 2 · The Guard Patrol
-    { text: 'Sneak past the guard and climb the ladder', x: 1250, p: 'g', done: 'on:u|key:red' },
-    { text: 'Grab the red key (hide from the guard up here)', x: 1800, p: 'u', done: 'key:red' },
-    { text: 'Climb down the ladder at the far end', x: 2250, p: 'u', done: 'past:g:2150|open:red' },
-    { text: 'Unlock the red door', x: 2380, p: 'g', done: 'open:red' },
-    { text: 'Walk into the exit', x: 2480, p: 'g' },
+    { text: 'Sneak past the guard to the ladder', x: 1250, p: 'g', done: 'on:u|key:red' },
+    { text: 'Find the 🔑 RED KEY up here', x: 1800, p: 'u', done: 'key:red' },
+    { text: 'Go down the ladder at the end', x: 2250, p: 'u', done: 'past:g:2150|open:red' },
+    { text: 'Open the red door', x: 2380, p: 'g', done: 'open:red' },
+    { text: 'Run to the EXIT!', x: 2480, p: 'g' },
   ],
-  [ // 3 · Security Block
+  [ // 3 · Hide and Seek
+    { text: 'HIDE IN A LOCKER', x: 470, p: 'g', done: 'flag:hid' },
+    { text: 'GRAB THE GREEN KEY', x: 1320, p: 'g', done: 'key:green' },
+    { text: 'UNLOCK THE GREEN DOOR', x: 1760, p: 'g', done: 'open:blue3' },
+    { text: 'REACH THE EXIT', x: 2060, p: 'g' },
+  ],
+  [ // 4 · Security Block
     { text: 'Climb the ladder', x: 900, p: 'g', done: 'on:u|lever:L1' },
-    { text: 'Pull the lever to open the gate', x: 230, p: 'u', done: 'lever:L1' },
-    { text: 'Climb back down', x: 900, p: 'u', done: 'on:g|past:u:1000|key:blue' },
-    { text: 'Go through the gate and climb the next ladder', x: 1650, p: 'g', done: 'past:u:1000|key:blue' },
-    { text: 'Grab the blue key', x: 1130, p: 'u', done: 'key:blue' },
-    { text: 'Climb back down', x: 1650, p: 'u', done: 'past:g:1000|open:blue' },
-    { text: 'Unlock the blue door', x: 2000, p: 'g', done: 'open:blue' },
-    { text: 'Pull the lever to switch off the cameras', x: 2140, p: 'g', done: 'lever:L2' },
-    { text: 'Sneak past the guard to the exit', x: 2690, p: 'g' },
+    { text: 'Pull the LEVER to open the gate', x: 230, p: 'u', done: 'lever:L1' },
+    { text: 'Go back down', x: 900, p: 'u', done: 'on:g|past:u:1000|key:blue' },
+    { text: 'Through the gate, up the next ladder', x: 1650, p: 'g', done: 'past:u:1000|key:blue' },
+    { text: 'Find the 🔑 BLUE KEY', x: 1130, p: 'u', done: 'key:blue' },
+    { text: 'Go back down', x: 1650, p: 'u', done: 'past:g:1000|open:blue' },
+    { text: 'Open the blue door', x: 2000, p: 'g', done: 'open:blue' },
+    { text: 'Pull the LEVER to stop the cameras', x: 2140, p: 'g', done: 'lever:L2' },
+    { text: 'Sneak past the guard to the EXIT', x: 2690, p: 'g' },
   ],
-  [ // 4 · Maximum Security
-    { text: 'Climb up to find the door code', x: 200, p: 'f0', done: 'on:f1|code:3071' },
-    { text: 'Read the note with the door code', x: 780, p: 'f1', done: 'code:3071' },
-    { text: 'Climb back down', x: 200, p: 'f1', done: 'on:f0|open:pad' },
-    { text: 'Type the code into the keypad', x: 1080, p: 'f0', done: 'open:pad' },
+  [ // 5 · Maximum Security (distractions)
+    { text: 'THROW A PEBBLE (Q)', x: 300, p: 'f0', done: 'flag:thrown|on:f1|code:3071' },
+    { text: 'Climb up to find the code', x: 200, p: 'f0', done: 'on:f1|code:3071' },
+    { text: 'Read the 📝 NOTE (it has the code)', x: 780, p: 'f1', done: 'code:3071' },
+    { text: 'Go back down', x: 200, p: 'f1', done: 'on:f0|open:pad' },
+    { text: 'Enter the code at the KEYPAD', x: 1080, p: 'f0', done: 'open:pad' },
     { text: 'Climb the ladder', x: 1250, p: 'f0', done: 'on:f1|on:f2|fuse:F1' },
     { text: 'Climb to the top floor', x: 2200, p: 'f1', done: 'on:f2|fuse:F1' },
-    { text: 'Fix the fuse box to restore power', x: 1150, p: 'f2', done: 'fuse:F1' },
+    { text: 'Fix the ⚡ FUSE BOX', x: 1150, p: 'f2', done: 'fuse:F1' },
     { text: 'Climb down', x: 2200, p: 'f2', done: 'on:f1|on:f0' },
     { text: 'Climb down again', x: 1250, p: 'f1', done: 'on:f0' },
-    { text: 'Go through the power door to the exit', x: 2880, p: 'f0' },
+    { text: 'Through the door to the EXIT', x: 2880, p: 'f0' },
   ],
-  [ // 5 · The Final Escape
-    { text: 'Search the desk for a keycard', x: 1010, p: 'f2', done: 'card' },
-    { text: 'Swipe the keycard at the door', x: 1200, p: 'f2', done: 'open:card' },
+  [ // 6 · The Final Escape
+    { text: 'Search the DESK for a keycard', x: 1010, p: 'f2', done: 'card' },
+    { text: 'Swipe the card at the door', x: 1200, p: 'f2', done: 'open:card' },
     { text: 'Climb down the ladder', x: 2400, p: 'f2', done: 'on:f1|on:f0|code:8246' },
-    { text: 'Read the note with the gate code', x: 3250, p: 'f1', done: 'code:8246' },
-    { text: 'Climb down the ladder', x: 1900, p: 'f1', done: 'on:f0' },
-    { text: 'Fix the fuse box to power the door', x: 2090, p: 'f0', done: 'fuse:F1' },
-    { text: 'Type the gate code into the keypad', x: 3200, p: 'f0', done: 'open:gate' },
+    { text: 'Read the 📝 NOTE (gate code)', x: 3250, p: 'f1', done: 'code:8246' },
+    { text: 'Climb down again', x: 1900, p: 'f1', done: 'on:f0' },
+    { text: 'Fix the ⚡ FUSE BOX', x: 2090, p: 'f0', done: 'fuse:F1' },
+    { text: 'Enter the code at the gate KEYPAD', x: 3200, p: 'f0', done: 'open:gate' },
     { text: 'Run to FREEDOM!', x: 3290, p: 'f0' },
   ],
 ];

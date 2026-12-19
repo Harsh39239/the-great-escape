@@ -6,10 +6,11 @@
 
 // ───────── where things are ─────────
 const EXTRAS = [
-  { npcs: [{ id: 'rick', p: 'g', x: 690 }], loot: [{ t: 'smokes', p: 'g', x: 300 }, { t: 'file', n: 1, p: 'g', x: 140 }] },
-  { npcs: [{ id: 'dale', p: 'u', x: 2430 }, { id: 'mike', p: 'g', x: 1560 }], loot: [{ t: 'smokes', p: 'g', x: 880 }, { t: 'file', n: 2, p: 'u', x: 2500 }] },
-  { npcs: [{ id: 'mags', p: 'g', x: 1760 }], loot: [{ t: 'smokes', p: 'g', x: 700 }, { t: 'file', n: 3, p: 'u', x: 600 }] },
-  { npcs: [{ id: 'doc', p: 'f1', x: 1060 }, { id: 'james', p: 'f2', x: 2080 }], loot: [{ t: 'smokes', p: 'f0', x: 600 }, { t: 'file', n: 4, p: 'f2', x: 1080 }] },
+  { npcs: [], loot: [] },   // Level 1: the tutorial stays clean
+  { npcs: [], loot: [{ t: 'smokes', p: 'g', x: 880 }, { t: 'file', n: 1, p: 'u', x: 2500 }] },
+  { npcs: [{ id: 'rick', p: 'g', x: 260 }], loot: [{ t: 'smokes', p: 'g', x: 380 }, { t: 'file', n: 2, p: 'g', x: 1960 }] },
+  { npcs: [{ id: 'mags', p: 'g', x: 1760 }, { id: 'mike', p: 'g', x: 1130 }], loot: [{ t: 'smokes', p: 'g', x: 700 }, { t: 'file', n: 3, p: 'u', x: 600 }] },
+  { npcs: [{ id: 'doc', p: 'f1', x: 1060 }, { id: 'james', p: 'f2', x: 2080 }, { id: 'dale', p: 'f0', x: 2330 }], loot: [{ t: 'smokes', p: 'f0', x: 600 }, { t: 'file', n: 4, p: 'f2', x: 1080 }] },
   {
     npcs: [{ id: 'rick', p: 'f0', x: 2060, onlyIf: 'promised' }], loot: [{ t: 'file', n: 5, p: 'f2', x: 2470 }],
     routes: [
@@ -87,13 +88,13 @@ const Story = {
   },
   onPlan(plan) {
     if (!S || S.demo || !S.ev) return;
-    S.ev.queue = [...(plan.events || [])];
+    S.ev.queue = S.i < 3 ? [] : [...(plan.events || [])];   // the first three levels stay pure stealth
     // context from relationships (validated in stage(): an event that doesn't fit the state is swapped for one that does)
     const npcs = Object.values(this.run.npc);
-    if (npcs.some((n) => n.trust >= 3) && S.i >= 1 && !S.ev.queue.includes('inmate_alliance')) S.ev.queue.push('inmate_alliance');
-    if ((npcs.some((n) => n.betrayed || n.trust <= -2) || this.run.flags.leakedRoute) && S.i >= 2) S.ev.queue.push('prisoner_betrayal');
+    if (npcs.some((n) => n.trust >= 3) && S.i >= 3 && !S.ev.queue.includes('inmate_alliance')) S.ev.queue.push('inmate_alliance');
+    if ((npcs.some((n) => n.betrayed || n.trust <= -2) || this.run.flags.leakedRoute) && S.i >= 3) S.ev.queue.push('prisoner_betrayal');
     S.ev.queue = S.ev.queue.slice(0, 3);
-    if (S.assist && !S.ev.queue.includes('informant_tip')) S.ev.queue.push('informant_tip');
+    if (S.assist && S.i >= 3 && !S.ev.queue.includes('informant_tip')) S.ev.queue.push('informant_tip');
     // remember what the Warden decided, for the dashboard's before/after view
     prog.wardenLog = prog.wardenLog || [];
     const last = prog.wardenLog[prog.wardenLog.length - 1];
@@ -181,19 +182,19 @@ const Story = {
       const g = S.guards.filter((g) => !g.d.responder && g.state === 'patrol' && (g.p !== P.p || Math.abs(g.x - P.x) > 350))[0];
       if (!g) return;
       S.guards = S.guards.filter((o) => o !== g); ev.away = [g]; ev.awayT = 14;
-      announce('🔁 SHIFT CHANGE: a guard has gone off duty for a few seconds. Move!'); log('A guard went off shift');
+      announce('🔁 Shift change! A guard left. Move now!'); log('A guard went off shift');
     } else if (kind === 'camera_malfunction') {
       if (!S.cams.length) return this.stage('informant_tip');
-      ev.camsDown = 9; Audio.lever(); announce('⚡ SECURITY MALFUNCTION: every camera is down for 9 seconds!'); log('Cameras malfunctioned');
+      ev.camsDown = 9; Audio.lever(); announce('⚡ Cameras down for 9 seconds! Go!'); log('Cameras malfunctioned');
     } else if (kind === 'inmate_fight') {
       const spot = this.fightSpot(); if (!spot) return;
-      this.distract(spot, '🥊 A FIGHT broke out! The guards are going to break it up.'); log('A fight broke out');
+      this.distract(spot, '🥊 A fight! Guards are busy. Sneak past!'); log('A fight broke out');
     } else if (kind === 'lockdown_drill') {
-      announce('🚨 LOCKDOWN DRILL in 3 seconds. Guards will move faster!');
+      announce('🚨 Lockdown in 3 seconds: guards get faster!');
       ev.pending = { t: 3, go: () => { ev.lockdown = 12; this.applyMods(); Audio.camera(); } }; log('Lockdown drill');
     } else if (kind === 'informant_tip') {
       const r = this.run, file = S.loot.find((l) => l.t === 'file');
-      if (file) { ev.fileHint = 14; announce(`🤫 An inmate whispers: "There's a WARDEN FILE hidden on this floor plan. Follow the red marker."`); }
+      if (file) { ev.fileHint = 14; announce('🤫 Tip: a secret file is nearby. Follow the red marker.'); }
       else if (S.routes.length) { const ok = S.routes.find((rt) => rt.needs.every((n) => this.has(n))); announce(ok ? `🤫 An inmate whispers: "Your ${ROUTE_NAMES[ok.id]} is ready. Go!"` : '🤫 An inmate whispers: "There are other ways out of this wing. The people you met know them."'); }
       else announce(`🤫 An inmate whispers: "${S.L.goals[goalIndex()] ? S.L.goals[goalIndex()].text : 'Keep moving'}. Watch the turn rings."`);
       if (Math.random() < 0.5) { r.smokes++; toast('🚬 They slipped you some smokes, too.', 'key'); }
@@ -207,10 +208,10 @@ const Story = {
       const g = S.guards.filter((o) => o.state === 'patrol' && !o.d.responder && o.p === P.p).sort((a, b) => Math.abs(a.x - P.x) - Math.abs(b.x - P.x))[0];
       if (!g) return this.stage('shift_change');
       g.lookAt = g.x + g.dir * 40; bubble(g, '…'); say(g, 'suspicious');
-      announce('👀 SUSPICIOUS GUARD: one of the guards has a bad feeling. He\'s about to double back!'); log('A guard got suspicious and doubled back');
+      announce('👀 A guard is about to turn around!'); log('A guard got suspicious and doubled back');
     } else if (kind === 'secret_opportunity') {
-      if (S.L.doors.some((d) => d.lock === 'card') && !S.world.card) { S.world.card = true; announce('🎁 SECRET OPPORTUNITY: a careless guard left his keycard on a desk. It\'s yours now.'); Audio.key(); }
-      else { this.run.smokes += 2; announce('🎁 SECRET OPPORTUNITY: you found a guard\'s hidden stash: +2 smokes.'); }
+      if (S.L.doors.some((d) => d.lock === 'card') && !S.world.card) { S.world.card = true; announce('🎁 You found a guard\'s keycard!'); Audio.key(); }
+      else { this.run.smokes += 2; announce('🎁 Found a stash: +2 smokes.'); }
       log('A secret opportunity appeared');
     } else if (kind === 'prisoner_betrayal') {
       const enemy = Object.entries(this.run.npc).find(([, n]) => n.betrayed || n.trust <= -2);
@@ -226,7 +227,7 @@ const Story = {
       const spots = S.L.hides.filter((h) => (!kind || h.k === kind) && (h.p !== P.p || Math.abs(h.x - P.x) > 320) && h !== P.hidden);
       if (!spots.length) return this.stage('shift_change');
       const h = spots.sort((a, b) => (a.p === P.p ? Math.abs(a.x - P.x) : 9999) - (b.p === P.p ? Math.abs(b.x - P.x) : 9999))[0];
-      announce(`🔦 SURPRISE INSPECTION: the Warden sent a guard to search the ${kind ? hideName(kind).toLowerCase() : 'hiding spots'}. He knows your habits!`);
+      announce(`🔦 Inspection! A guard is checking the ${kind ? hideName(kind).toLowerCase() : 'hiding spots'}. Avoid 🔦 spots.`);
       dispatchResponder(h.p, h.x, true); log('Surprise inspection');
     }
   },
@@ -272,7 +273,7 @@ const Story = {
     }
     if (S.caughts === 3 || S.caughts === 5) {
       S.assist = Math.min(2, S.assist + 1); this.applyMods();
-      setTimeout(() => { toast('😮‍💨 Word in the block: the guards are getting tired tonight.', 'good'); if (S.ev) S.ev.queue.unshift('informant_tip'), (S.ev.next = Math.min(S.ev.next, 8)); }, 1800);
+      setTimeout(() => { toast('😮‍💨 The guards are getting tired. Keep going!', 'good'); if (S.ev) S.ev.queue.unshift('informant_tip'), (S.ev.next = Math.min(S.ev.next, 8)); }, 1800);
     }
     return false;
   },
@@ -303,13 +304,12 @@ const Story = {
   },
   hud() {
     const r = this.run;
-    const parts = [`<span title="Smokes (prison currency)">🚬 ${r.smokes}</span>`];
+    if (S.i < 3) return '';
+    const parts = r.smokes ? [`<span title="Smokes (prison currency)">🚬 ${r.smokes}</span>`] : [];
     for (const it of r.items) parts.push(`<span>${ITEM_NAMES[it] ? ITEM_NAMES[it].split(' ')[0] : it}</span>`);
     if (r.clues.includes('transport_code')) parts.push('<span title="Transport code">🔢</span>');
     if (r.clues.includes('drain')) parts.push('<span title="Storm drain clue">🗺️</span>');
-    parts.push(`<span title="Warden files">📁 ${r.files.length}/5</span>`);
-    const sec = securityLevel(S.tac || NEUTRAL_TACTICS) + (S.ev && S.ev.lockdown > 0 ? 1 : 0);
-    parts.push(`<span class="sec" title="Security level">SEC ${'▮'.repeat(Math.min(5, sec))}${'▯'.repeat(Math.max(0, 5 - sec))}</span>`);
+    if (r.files.length) parts.push(`<span title="Warden files">📁 ${r.files.length}/5</span>`);
     return parts.join('');
   },
 };
@@ -341,7 +341,7 @@ const Live = {
     if (!S.P.moving && !S.P.hidden && !S.P.climb) { L.still += dt; if (L.still > 4 && !L.counted) { L.waits++; L.counted = true; } } else { L.still = 0; L.counted = false; }
     if (S.cams.some((c) => c.expose > 0.25) && !L.camHot) { L.camHits++; L.camHot = true; } else if (!S.cams.some((c) => c.expose > 0.05)) L.camHot = false;
     L.next -= dt;
-    if (L.next > 0 || L.pending || S.i < 1 || L.adapts.length >= 3 || S.alarm > 0 || S.guards.some((g) => g.state === 'chase')) return;
+    if (L.next > 0 || L.pending || S.i < 3 || L.adapts.length >= 3 || S.alarm > 0 || S.guards.some((g) => g.state === 'chase')) return;
     L.next = 20;
     const opts = this.options();
     if (!opts.length) return;
@@ -358,7 +358,7 @@ const Live = {
   },
   options() {
     const L = S.live, t = S.tac, o = [], kinds = new Set(S.L.hides.map((h) => h.k));
-    if (S.i >= 2) for (const [k, n] of Object.entries(L.hides)) if (n >= 2 && t.inspect_hide_kind !== k && kinds.has(k)) o.push('inspect_' + k + 's');
+    if (S.i >= 3) for (const [k, n] of Object.entries(L.hides)) if (n >= 2 && t.inspect_hide_kind !== k && kinds.has(k)) o.push('inspect_' + k + 's');
     if (prog.tele.follows - L.follows0 >= 2 && !t.lookback) o.push('add_lookbacks');
     if (L.waits >= 3 && !t.unpredictable) o.push('retime_patrols');
     if ((L.hides.shadow || 0) >= 2 && t.vision < 1.06) o.push('widen_flashlights');
@@ -389,7 +389,7 @@ const Live = {
     const entry = { level: S.i + 1, live: true, observation: res.observation, decision: a.replace(/_/g, ' '), execution: exec, source: res.source, run: Story.run.id, at: Date.now(), tactics: t, events: [], habits: [], profile: S.plan ? S.plan.player_profile : '' };
     prog.wardenLog = [...(prog.wardenLog || []), entry].slice(-20);
     const m = mem(); m.adapts = [...(m.adapts || []), { level: S.i + 1, adaptation: a }].slice(-10);
-    announce(`🧠 WARDEN (${res.source === 'claude' ? 'LIVE' : 'BUILT-IN'}): "${res.radio}"`);
+    toast(`🧠 THE WARDEN IS LEARNING · ${exec}`, 'pa');
     hudCache.warden = null; saveProg();
   },
 };
@@ -628,7 +628,7 @@ const ENDINGS = {
   betrayal: { name: 'THE BETRAYAL', desc: 'Escaped, but left behind an ally who was promised a way out', icon: '💔' },
   truth: { name: 'THE TRUTH BEHIND GREYHOLLOW', desc: 'Escaped carrying every WARDEN FILE and the truth about Project WARDEN', icon: '📖' },
   inside: { name: 'THE INSIDE JOB', desc: 'Escaped with the help of a guard secretly working against the Warden', icon: '🕵️' },
-  master: { name: 'PERFECT ESCAPE', desc: 'Escaped through all five levels without a single detection, alarm or capture', icon: '👻' },
+  master: { name: 'PERFECT ESCAPE', desc: 'Escaped through every level without a single detection, alarm or capture', icon: '👻' },
   escape: { name: 'THE GREAT ESCAPE', desc: 'Escaped Greyhollow', icon: '🏃' },
   victory: { name: 'THE WARDEN WINS', desc: 'The Warden predicted every move in the final wing and stopped the escape', icon: '🧠' },
 };
@@ -644,7 +644,7 @@ function decideEnding(route) {
   if (r.promises.rick && route !== 'drain') out.push('betrayal');
   if (r.files.length === 5 && r.clues.includes('truth')) out.push('truth');
   if (route === 'bus' || route === 'control' || r.clues.includes('helper')) out.push('inside');
-  if (tot.levels === 5 && tot.detections === 0 && tot.alarms === 0 && tot.caught === 0) out.push('master');
+  if (tot.levels === LEVELS.length && tot.detections === 0 && tot.alarms === 0 && tot.caught === 0) out.push('master');
   out.push('escape');
   return out;
 }
@@ -670,11 +670,11 @@ function finishRun(route) {
   prog.routesUsed = prog.routesUsed || []; if (!prog.routesUsed.includes(route)) prog.routesUsed.push(route);
   const tot = runTotals();
   unlockAch('free');
-  if ((r.levels[5] || {}).detections === 0) unlockAch('shadow');
-  if (tot.levels === 5 && tot.caught === 0) unlockAch('untouchable');
+  if ((r.levels[LEVELS.length] || {}).detections === 0) unlockAch('shadow');
+  if (tot.levels === LEVELS.length && tot.caught === 0) unlockAch('untouchable');
   if (r.flags.rickSaved) unlockAch('loyal');
   if (prog.routesUsed.length >= 3) unlockAch('explorer');
-  if ([3, 4, 5].every((k) => r.levels[k] && r.levels[k].detections === 0 && r.levels[k].countered)) unlockAch('nightmare');
+  if ([4, 5, 6].every((k) => r.levels[k] && r.levels[k].detections === 0 && r.levels[k].countered)) unlockAch('nightmare');
   saveProg();
   return list;
 }
@@ -719,7 +719,7 @@ const ACH = [
   { id: 'shadow', icon: '🌑', name: 'Shadow Walker', desc: 'Get through the final wing without being detected.' },
   { id: 'social', icon: '🤝', name: 'Social Engineer', desc: 'Win the deep trust (4+) of two people.' },
   { id: 'untouchable', icon: '🛡️', name: 'Untouchable', desc: 'Finish every level of a run without being caught.' },
-  { id: 'nightmare', icon: '😱', name: "Warden's Nightmare", desc: 'Beat Levels 3-5 undetected while the Warden was actively countering you.' },
+  { id: 'nightmare', icon: '😱', name: "Warden's Nightmare", desc: 'Beat Levels 4-6 undetected while the Warden was actively countering you.' },
   { id: 'truth', icon: '📁', name: 'Truth Seeker', desc: 'Collect all five WARDEN FILES.' },
   { id: 'loyal', icon: '🫂', name: 'Loyal', desc: 'Keep your promise: escape through the drain with Rick.' },
   { id: 'explorer', icon: '🧭', name: 'Route Master', desc: 'Escape by three different routes.' },

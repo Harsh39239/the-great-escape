@@ -111,7 +111,7 @@ function clampPlan(d, hideKinds, i) {
   const t = d.tactics || {};
   const radio = {};
   for (const k in DEFAULT_RADIO) radio[k] = (d.radio && Array.isArray(d.radio[k]) && d.radio[k].length) ? d.radio[k].map((s) => String(s).slice(0, 64)) : DEFAULT_RADIO[k];
-  const events = (Array.isArray(d.events) ? d.events : []).filter((e) => EVENT_LIST.includes(e) && !(i < 2 && (e === 'lockdown_drill' || e === 'surprise_inspection')));
+  const events = (Array.isArray(d.events) ? d.events : []).filter((e) => EVENT_LIST.includes(e) && !(i < 3 && (e === 'lockdown_drill' || e === 'surprise_inspection')));
   return {
     player_profile: PROFILE_LIST.includes(d.player_profile) ? d.player_profile : 'The New Arrival',
     nickname: String(d.nickname || '').slice(0, 40),
@@ -181,8 +181,8 @@ function memorySummary() {
 const ROUTE_WORDS = { gate: 'main-gate', drain: 'storm-drain', tunnel: 'maintenance-tunnel', laundry: 'laundry-van', bus: 'transport-bus', control: 'control-room' };
 function memoryBriefing(i) {
   const m = (typeof prog !== 'undefined' && prog.memory) || {};
-  if (m.leakedRoute && i >= 3) return `Prisoner 427, a little bird told me about your ${ROUTE_WORDS[m.leakedRoute] || 'secret'} plan. My guards are already waiting.`;
-  if (m.lastRoute && i === 4) return `Welcome back, 427. I remember your little ${ROUTE_WORDS[m.lastRoute] || 'escape'} incident. We have made arrangements.`;
+  if (m.leakedRoute && i >= 4) return `Prisoner 427, a little bird told me about your ${ROUTE_WORDS[m.leakedRoute] || 'secret'} plan. My guards are already waiting.`;
+  if (m.lastRoute && i === LEVELS.length - 1) return `Welcome back, 427. I remember your little ${ROUTE_WORDS[m.lastRoute] || 'escape'} incident. We have made arrangements.`;
   if ((m.captures || []).length >= 3 && i >= 1) { const c = m.captures[m.captures.length - 1]; return `Welcome back, 427. Last time my guards caught you ${c.cause === 'camera' ? 'on camera' : c.cause === 'inspected' ? 'hiding in a ' + (c.hide || 'hiding spot') : 'in the open'}. I remember everything.`; }
   return null;
 }
@@ -227,7 +227,7 @@ function localPlan(i, t, hideKinds) {
     habits.push({ habit: `Caught by cameras ${t.caught.camera} times`, response: 'Faster cameras and quicker response teams', why: 'Cameras are this prisoner\'s weak spot.' });
   }
   if ((t.floors.u || 0) + (t.floors.f1 || 0) > (t.floors.g || 0) + (t.floors.f0 || 0) + 20) tactics.patrol_shift = 'extend';
-  if (s.dominating && i >= 2) {
+  if (s.dominating && i >= 3) {
     tactics.vision = 1.05; tactics.patrol_shift = 'reverse'; tactics.extra_security = tactics.extra_security === 'none' ? 'sharper_night_shift' : tactics.extra_security;
     habits.push({ habit: `${s.streak} levels in a row without being seen`, response: 'Reversed patrols and a sharper night shift', why: 'Memorised routes need to be shuffled.' });
     events.push('surprise_inspection');
@@ -243,12 +243,12 @@ function localPlan(i, t, hideKinds) {
   if (!tips.length) tips.push('I learn from every move you make. Vary your habits and I learn nothing.');
   const mb = memoryBriefing(i); if (mb) brief = mb;
   const mem = prog.memory || {};
-  if (mem.lastRoute && i === 4) { habits.push({ habit: `Escaped by the ${ROUTE_WORDS[mem.lastRoute]} last time`, response: 'A guard sweeps that route when you get close', why: 'Prisoners return to what worked.' }); tips.push('Try a different way out: I am watching the one you used last time.'); }
+  if (mem.lastRoute && i === LEVELS.length - 1) { habits.push({ habit: `Escaped by the ${ROUTE_WORDS[mem.lastRoute]} last time`, response: 'A guard sweeps that route when you get close', why: 'Prisoners return to what worked.' }); tips.push('Try a different way out: I am watching the one you used last time.'); }
   return {
     player_profile: profile, nickname: nick, warden_briefing: brief,
     reasoning: habits.length ? habits.map((h) => h.response).join('. ') + '.' : 'No data yet, so guards use standard tactics.',
     habits: habits.slice(0, 4), counter_tips: tips.slice(0, 3),
-    events: [...new Set(events)].filter((e) => !(i < 2 && (e === 'lockdown_drill' || e === 'surprise_inspection'))).slice(0, 2),
+    events: [...new Set(events)].filter((e) => !(i < 3 && (e === 'lockdown_drill' || e === 'surprise_inspection'))).slice(0, 2),
     tactics, radio: DEFAULT_RADIO, source: 'local',
   };
 }

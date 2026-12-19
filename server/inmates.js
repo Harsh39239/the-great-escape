@@ -131,7 +131,7 @@ CURRENT STATE (from the game engine, trust this):
 - What you remember about #427: ${st.memory.length ? st.memory.join(" | ") : "nothing yet, you've just met"}.
 - #427 currently carries: ${st.smokes} smokes${st.items.length ? ", " + st.items.join(", ") : ""}.
 - Things already done: ${st.done.length ? st.done.join(", ") : "nothing yet"}. Never repeat an action that is already done.
-- Prison situation: level ${st.level} of 5, the Warden's profile of #427 is "${st.profile}". #427 carries ${st.files || 0} WARDEN FILES as evidence.
+- Prison situation: level ${st.level} of 6, the Warden's profile of #427 is "${st.profile}". #427 carries ${st.files || 0} WARDEN FILES as evidence.
 - Recent prison events you would have heard about: ${st.events && st.events.length ? st.events.join("; ") : "nothing unusual"}.
 - Things you have already said to #427 recently (do NOT repeat them; say something new): ${st.recent && st.recent.length ? st.recent.join(" | ") : "nothing yet"}.${st.promised ? "\n- #427 PROMISED to take you with them. Hold them to it." : ""}${st.betrayed ? "\n- #427 betrayed you before. You remember." : ""}
 
